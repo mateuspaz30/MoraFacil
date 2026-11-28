@@ -122,16 +122,23 @@ Deno.serve(async (request) => {
 
   const payment = await paymentResponse.json()
   const expectedLiveMode = mode === 'production'
+  if (payment.status !== 'approved') {
+    console.warn('Notificação Mercado Pago ignorada: pagamento ainda não aprovado.', {
+      paymentStatus: payment.status ?? null,
+      paymentStatusDetail: payment.status_detail ?? null,
+      notificationAction: asString(notification?.action) || null,
+    })
+    return jsonResponse({ received: true })
+  }
+
   if (String(payment.id) !== paymentId
     || typeof payment.external_reference !== 'string'
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payment.external_reference)
-    || payment.status !== 'approved'
     || typeof payment.live_mode !== 'boolean'
     || payment.live_mode !== expectedLiveMode
     || payment.currency_id !== 'BRL'
     || Math.round(Number(payment.transaction_amount) * 100) !== 490) {
-    console.warn('Notificação Mercado Pago ignorada: pagamento não aprovado ou dados não correspondem.', {
-      approved: payment.status === 'approved',
+    console.warn('Notificação Mercado Pago ignorada: dados do pagamento não correspondem à cobrança.', {
       expectedLiveMode,
       actualLiveMode: payment.live_mode,
       currencyMatches: payment.currency_id === 'BRL',
@@ -164,8 +171,10 @@ Deno.serve(async (request) => {
   const metadata = transaction.metadata && typeof transaction.metadata === 'object'
     ? transaction.metadata as Record<string, unknown>
     : {}
-  if (typeof metadata.provider_preference_id !== 'string'
-    || metadata.provider_preference_id !== payment.preference_id) {
+  const paymentPreferenceId = payment.preference_id == null
+    ? ''
+    : String(payment.preference_id).trim()
+  if (paymentPreferenceId && paymentPreferenceId !== metadata.provider_preference_id) {
     console.warn('Notificação Mercado Pago ignorada: preferência não corresponde à transação local.')
     return jsonResponse({ received: true })
   }
