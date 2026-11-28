@@ -70,7 +70,7 @@ Deno.serve(async (request) => {
   const paymentId = typeof requestBody.paymentId === 'string' ? requestBody.paymentId.trim() : ''
   const listingId = typeof requestBody.listingId === 'string' ? requestBody.listingId.trim() : ''
   if (!/^\d+$/.test(paymentId)) return jsonResponse({ error: 'Informe um ID de pagamento válido.' }, 400, responseOrigin)
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(listingId)) {
+  if (!/^[1-9]\d*$/.test(listingId)) {
     return jsonResponse({ error: 'Anúncio inválido para reconciliação.' }, 400, responseOrigin)
   }
 
@@ -117,7 +117,7 @@ Deno.serve(async (request) => {
   }
   if (!transaction
     || !transaction.listing_id
-    || transaction.listing_id !== listingId
+    || String(transaction.listing_id) !== listingId
     || !['individual_listing', 'individual_reactivation'].includes(transaction.transaction_type)
     || transaction.amount_cents !== 490
     || transaction.currency !== 'BRL') {
@@ -159,7 +159,7 @@ Deno.serve(async (request) => {
   }
 
   if (transaction.status === 'pago' && transaction.provider_payment_id === paymentId) {
-    return jsonResponse({ status: 'already_confirmed', listingId: transaction.listing_id }, 200, responseOrigin)
+    return jsonResponse({ status: 'already_confirmed', listingId: String(transaction.listing_id) }, 200, responseOrigin)
   }
   if (!['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction.status)) {
     return jsonResponse({ error: 'A transação não está aguardando confirmação.' }, 409, responseOrigin)
@@ -175,5 +175,5 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: 'Não foi possível registrar a confirmação do pagamento.' }, 500, responseOrigin)
   }
 
-  return jsonResponse({ status: 'confirmed', listingId: transaction.listing_id }, 200, responseOrigin)
+  return jsonResponse({ status: 'confirmed', listingId: String(transaction.listing_id) }, 200, responseOrigin)
 })

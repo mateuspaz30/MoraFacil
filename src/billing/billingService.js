@@ -61,7 +61,7 @@ export async function startIndividualListingCheckout(client, listingId, paymentM
 
 export async function reconcileIndividualListingPayment(client, paymentId, listingId) {
   const { data, error } = await client.functions.invoke('admin-reconcile-individual-payment', {
-    body: { paymentId, listingId },
+    body: { paymentId, listingId: String(listingId) },
   })
   if (error) {
     const response = error.context
