@@ -5762,6 +5762,37 @@ dl.my-area-profile-grid > div {
   color: #9a3412;
 }
 
+.billing-return-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #b7e4ce;
+  border-radius: 10px;
+  background: #ecfdf5;
+  color: #06764c;
+}
+
+.billing-return-notice.checking,
+.billing-return-notice.pending {
+  border-color: #f2df9b;
+  background: #fff9e5;
+  color: #795b00;
+}
+
+.billing-return-notice.error {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.billing-return-notice p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
 .account-page .account-dashboard-heading {
   margin: 10px 0 18px;
 }

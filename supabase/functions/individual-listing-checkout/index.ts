@@ -162,7 +162,12 @@ Deno.serve(async (request) => {
   )].map((id) => ({ id }))
 
   const webhookUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`
-  const backUrl = `${siteOrigin}${new URL(siteUrl).pathname.replace(/\/+$/, '')}/minha-area/meus-imoveis?pagamento=retorno`
+  const backUrl = new URL(
+    `${new URL(siteUrl).pathname.replace(/\/+$/, '')}/minha-area/meus-imoveis`,
+    siteOrigin,
+  )
+  backUrl.searchParams.set('pagamento', 'retorno')
+  backUrl.searchParams.set('transacao', transaction.id)
   const preferenceBody = {
     items: [{
       id: transaction.id,
@@ -180,9 +185,9 @@ Deno.serve(async (request) => {
     metadata: { billing_transaction_id: transaction.id, listing_id: listing.id },
     notification_url: webhookUrl,
     back_urls: {
-      success: backUrl,
-      pending: backUrl,
-      failure: backUrl,
+      success: backUrl.toString(),
+      pending: backUrl.toString(),
+      failure: backUrl.toString(),
     },
     auto_return: 'approved',
     payment_methods: {

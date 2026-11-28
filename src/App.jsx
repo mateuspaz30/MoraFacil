@@ -857,6 +857,7 @@ function App() {
   const [adminBillingMessage, setAdminBillingMessage] = useState('')
   const [adminBillingSavingId, setAdminBillingSavingId] = useState(null)
   const [adminPaymentReconcilingId, setAdminPaymentReconcilingId] = useState(null)
+  const [paymentReturnNotice, setPaymentReturnNotice] = useState(null)
   const [featuredListings, setFeaturedListings] = useState([])
   const [featuredListingsStatus, setFeaturedListingsStatus] = useState(isSupabaseConfigured ? 'loading' : 'loaded')
   const [neighborhoods, setNeighborhoods] = useState(() => isSupabaseConfigured ? [] : defaultNeighborhoods)
@@ -950,6 +951,13 @@ function App() {
   const [accountSection, setAccountSection] = useState(() => getAccountSectionFromPath(window.location.pathname) || 'overview')
   const [recentListingsExpanded, setRecentListingsExpanded] = useState(false)
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
+  const paymentReturnParams = new URLSearchParams(window.location.search)
+  const paymentReturnTransactionId = paymentReturnParams.get('transacao') || paymentReturnParams.get('external_reference') || ''
+  const isPaymentReturnRoute = paymentReturnParams.get('pagamento') === 'retorno'
+    && getAccountSectionFromPath(currentPath) === 'listings'
+  const activePaymentReturnNotice = paymentReturnNotice?.transactionId === paymentReturnTransactionId
+    ? paymentReturnNotice
+    : null
   const previousInternalPathRef = useRef('')
   const [authMode, setAuthMode] = useState('login')
   const [authForm, setAuthForm] = useState(emptyAuthForm)
@@ -1515,6 +1523,103 @@ function App() {
     loadUserListings()
     return () => { active = false }
   }, [authUser, isAdmin])
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search)
+    if (searchParams.get('pagamento') !== 'retorno'
+      || getAccountSectionFromPath(currentPath) !== 'listings') {
+      return undefined
+    }
+    if (!authSessionReady) return undefined
+    if (!authUser) return undefined
+
+    const transactionId = searchParams.get('transacao') || searchParams.get('external_reference') || ''
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(transactionId)) {
+      return undefined
+    }
+
+    let active = true
+    let attempts = 0
+    let retryTimeout
+    const pendingStatuses = ['pendente_pagamento', 'aguardando_confirmacao']
+
+    const checkPaymentStatus = async () => {
+      try {
+        const { data: transaction, error: transactionError } = await supabase
+          .from('billing_transactions')
+          .select('status, listing_id')
+          .eq('id', transactionId)
+          .eq('user_id', authUser.id)
+          .maybeSingle()
+        if (transactionError) throw transactionError
+        if (!active) return
+        if (!transaction?.listing_id) {
+          setPaymentReturnNotice({
+            transactionId,
+            status: 'error',
+            message: 'Não foi possível localizar a cobrança desta conta. Confira o status em Meus Imóveis ou entre em contato com o suporte.',
+          })
+          return
+        }
+
+        if (transaction.status === 'pago') {
+          const { data: listing, error: listingError } = await supabase
+            .from('listings')
+            .select('*')
+            .eq('id', transaction.listing_id)
+            .eq('user_id', authUser.id)
+            .maybeSingle()
+          if (listingError) throw listingError
+          if (!active) return
+          if (listing) {
+            const updatedListing = {
+              ...listing,
+              coordinates: [listing.latitude, listing.longitude],
+              location: `${listing.neighborhood}, ${listing.city || 'Ipuã-SP'}`,
+              area: formatArea(listing.area),
+              parking_spaces: Number(listing.parking_spaces ?? listing.garages) || 0,
+            }
+            const matchesListing = (item) => String(item.id) === String(listing.id)
+            setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+            setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+          }
+          setPaymentReturnNotice({
+            transactionId,
+            status: 'confirmed',
+            message: `Pagamento confirmado${listing?.title ? ` para “${listing.title}”` : ''}. O anúncio pode continuar aguardando análise antes de ser publicado.`,
+          })
+          return
+        }
+
+        attempts += 1
+        if (pendingStatuses.includes(transaction.status) && attempts < 20) {
+          retryTimeout = window.setTimeout(checkPaymentStatus, 3000)
+          return
+        }
+
+        setPaymentReturnNotice({
+          transactionId,
+          status: 'pending',
+          message: 'O Mercado Pago ainda não confirmou esta cobrança. Não faça outro pagamento; confira Meus Imóveis novamente em instantes.',
+        })
+      } catch (error) {
+        console.error('Falha ao verificar o pagamento após retornar do Mercado Pago:', error)
+        if (active) {
+          setPaymentReturnNotice({
+            transactionId,
+            status: 'error',
+            message: `Não foi possível verificar o pagamento agora. Confira Meus Imóveis novamente. ${error.message}`,
+          })
+        }
+      }
+    }
+
+    checkPaymentStatus()
+    return () => {
+      active = false
+      window.clearTimeout(retryTimeout)
+    }
+  }, [authSessionReady, authUser, currentPath])
 
   useEffect(() => {
     const millisecondsPerDay = 24 * 60 * 60 * 1000
@@ -4195,6 +4300,23 @@ function App() {
                     </div>
                   )}
                 </header>
+                {visibleAccountSection === 'listings' && isPaymentReturnRoute && (
+                  <div
+                    className={`billing-return-notice ${activePaymentReturnNotice?.status || 'checking'}`}
+                    role={activePaymentReturnNotice?.status === 'error' ? 'alert' : 'status'}
+                    aria-live="polite"
+                  >
+                    {activePaymentReturnNotice?.status === 'confirmed' && <Check size={20} aria-hidden="true" />}
+                    {activePaymentReturnNotice?.status === 'checking' && <Clock3 size={20} aria-hidden="true" />}
+                    <p>{activePaymentReturnNotice?.message || (!authSessionReady
+                      ? 'Carregando sua conta para verificar o pagamento...'
+                      : !authUser
+                        ? 'Entre na sua conta para consultar a confirmação do pagamento.'
+                        : /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(paymentReturnTransactionId)
+                          ? 'Estamos verificando a confirmação do pagamento com segurança...'
+                          : 'Você voltou do checkout. Confira o status da cobrança na lista de anúncios; a confirmação pode levar alguns instantes.')}</p>
+                  </div>
+                )}
                 {isCompanyDashboard && (
                   <nav className="company-dashboard-quick-links" aria-label="Atalhos rápidos do Dashboard">
                     <button type="button" onClick={() => openMyArea('listings')}><Building2 size={16} aria-hidden="true" />Gerenciar imóveis</button>
