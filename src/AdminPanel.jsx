@@ -16,6 +16,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Shield,
   Star,
@@ -85,13 +86,16 @@ function AdminListingCard({
   onReject,
   onRequestReactivate,
   onReleaseWithoutCharge,
+  onReconcilePayment,
   onToggleFeatured,
   validityNow,
   saving,
   statusSaving,
+  reconcilingPaymentId,
 }) {
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
+  const [paymentId, setPaymentId] = useState('')
   const purpose = getListingPurpose(listing)
   const propertyType = getListingPropertyType(listing)
   const listingStatus = statusKey(listing, validityNow)
@@ -137,9 +141,34 @@ function AdminListingCard({
           <Star size={16} aria-hidden="true" />{listing.destaque_home ? 'Remover destaque' : 'Destacar'}
         </button>
         {owner?.userType === 'pessoa_fisica' && ['pendente_pagamento', 'aguardando_confirmacao'].includes(listing.billing_status) && (
-          <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onReleaseWithoutCharge(listing)}>
-            <Check size={16} aria-hidden="true" />Liberar sem cobrança
-          </button>
+          <>
+            <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onReleaseWithoutCharge(listing)}>
+              <Check size={16} aria-hidden="true" />Liberar sem cobrança
+            </button>
+            <div className="admin-payment-reconcile">
+              <label htmlFor={`payment-reconcile-${listing.id}`}>ID do pagamento aprovado no Mercado Pago</label>
+              <input
+                id={`payment-reconcile-${listing.id}`}
+                value={paymentId}
+                onChange={(event) => setPaymentId(event.target.value.replace(/\D/g, ''))}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Ex.: 191102205583"
+                aria-describedby={`payment-reconcile-help-${listing.id}`}
+              />
+              <small id={`payment-reconcile-help-${listing.id}`}>O servidor consultará e validará o pagamento antes de confirmar.</small>
+              <button
+                type="button"
+                disabled={!paymentId || reconcilingPaymentId === listing.id}
+                onClick={async () => {
+                  if (await onReconcilePayment(listing, paymentId)) setPaymentId('')
+                }}
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+                {reconcilingPaymentId === listing.id ? 'Verificando…' : 'Reconciliar pagamento aprovado'}
+              </button>
+            </div>
+          </>
         )}
         {listingStatus === 'expired' && <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onRequestReactivate(listing)}><Play size={16} aria-hidden="true" />Reativar anúncio</button>}
         {canModerate && !paymentUnconfirmed && !rejecting && (
@@ -284,6 +313,8 @@ export default function AdminPanel({
   onReactivate,
   onRequestReactivate,
   onReleaseWithoutCharge,
+  onReconcilePayment,
+  reconcilingPaymentId,
   onComplete,
   onDelete,
   onEdit,
@@ -364,6 +395,8 @@ export default function AdminPanel({
           onReject={onReject}
           onRequestReactivate={onRequestReactivate}
           onReleaseWithoutCharge={onReleaseWithoutCharge}
+          onReconcilePayment={onReconcilePayment}
+          reconcilingPaymentId={reconcilingPaymentId}
           onToggleFeatured={onToggleFeatured}
           validityNow={validityNow}
           saving={featuredSavingId === listing.id}

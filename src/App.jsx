@@ -10,7 +10,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, BILLING_STATUS_LABELS, loadAdminBillingData, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, updateProfessionalPlan } from './billing/billingService.js'
+import { assignProfessionalPlan, BILLING_STATUS_LABELS, loadAdminBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, updateProfessionalPlan } from './billing/billingService.js'
 import AdminPanel from './AdminPanel.jsx'
 import CompanyProfileImageCropDialog from './CompanyProfileImageCropDialog.jsx'
 import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
@@ -856,6 +856,7 @@ function App() {
   const [adminBillingError, setAdminBillingError] = useState('')
   const [adminBillingMessage, setAdminBillingMessage] = useState('')
   const [adminBillingSavingId, setAdminBillingSavingId] = useState(null)
+  const [adminPaymentReconcilingId, setAdminPaymentReconcilingId] = useState(null)
   const [featuredListings, setFeaturedListings] = useState([])
   const [featuredListingsStatus, setFeaturedListingsStatus] = useState(isSupabaseConfigured ? 'loading' : 'loaded')
   const [neighborhoods, setNeighborhoods] = useState(() => isSupabaseConfigured ? [] : defaultNeighborhoods)
@@ -2977,6 +2978,44 @@ function App() {
     }
   }
 
+  const reconcileAdminListingPayment = async (listing, paymentId) => {
+    if (!supabase || !authUser || !isAdmin) return false
+    setAdminPaymentReconcilingId(listing.id)
+    setModerationError('')
+    setModerationMessage('')
+    try {
+      const result = await reconcileIndividualListingPayment(supabase, paymentId, listing.id)
+      if (String(result?.listingId) !== String(listing.id)) {
+        throw new Error('O pagamento informado não pertence a este anúncio.')
+      }
+
+      const { data, error } = await supabase.from('listings').select('*').eq('id', listing.id).single()
+      if (error) throw error
+      const updatedListing = {
+        ...data,
+        coordinates: [data.latitude, data.longitude],
+        location: `${data.neighborhood}, ${data.city || 'Ipuã-SP'}`,
+        area: formatArea(data.area),
+        parking_spaces: Number(data.parking_spaces ?? data.garages) || 0,
+        owner: data.user_id === authUser.id,
+      }
+      const matchesListing = (item) => String(item.id) === String(listing.id)
+      setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+      setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+      setAdminReviewListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+      setModerationMessage(result.status === 'already_confirmed'
+        ? `O pagamento do anúncio “${listing.title}” já estava confirmado.`
+        : `O pagamento do anúncio “${listing.title}” foi confirmado com segurança.`)
+      return true
+    } catch (error) {
+      console.error('Falha ao reconciliar pagamento individual:', error)
+      setModerationError(`Não foi possível reconciliar o pagamento. ${error.message}`)
+      return false
+    } finally {
+      setAdminPaymentReconcilingId(null)
+    }
+  }
+
   const completeListing = async (listing) => {
     if (await changeListingStatus(listing, 'concluido')) {
       setModerationMessage(`“${listing.title}” foi marcado como concluído.`)
@@ -4715,6 +4754,8 @@ function App() {
                     onReactivate={reactivateListing}
                     onRequestReactivate={openIndividualListingRenewalConfirmation}
                     onReleaseWithoutCharge={releaseAdminListingWithoutCharge}
+                    onReconcilePayment={reconcileAdminListingPayment}
+                    reconcilingPaymentId={adminPaymentReconcilingId}
                     onComplete={completeListing}
                     onDelete={(listing) => removeUserListing(listing.id)}
                     onEdit={openAnnouncementForm}
