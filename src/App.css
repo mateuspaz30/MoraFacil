@@ -6516,7 +6516,13 @@ dl.my-area-profile-grid > div {
 
 .standard-listing-progress-label {
   max-width: 100%;
+  color: #526981;
+  font-weight: 400;
   white-space: nowrap;
+}
+
+.standard-listing-progress li.is-current .standard-listing-progress-label {
+  font-weight: 800;
 }
 
 .standard-listing-progress li.is-current,
