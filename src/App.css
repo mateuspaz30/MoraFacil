@@ -1011,6 +1011,20 @@
   font-size: 1.3rem;
 }
 
+.listing-payment-amount.is-card-checkout {
+  margin: 14px 0 0;
+  border: 0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #f0f7ff;
+  color: #214766;
+}
+
+.listing-payment-amount.is-card-checkout strong {
+  color: #0a3d74;
+  font-size: 1.65rem;
+}
+
 .listing-payment-methods-title {
   margin: 18px 0 10px;
   color: #173a60;
@@ -1073,6 +1087,183 @@
   color: #66798d;
   font-size: 0.78rem;
   line-height: 1.5;
+}
+
+.listing-card-listing-title {
+  margin: 4px 0 0;
+  color: #64778b;
+  font-size: 0.84rem;
+}
+
+.listing-card-checkout {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.listing-card-form,
+.listing-card-fields {
+  display: grid;
+  gap: 13px;
+}
+
+.listing-card-form.is-processing .listing-card-fields {
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.listing-card-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.listing-card-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: #314b66;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.listing-card-field input,
+.listing-card-field select,
+.listing-card-secure-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid #d5dee8;
+  border-radius: 9px;
+  background: #fff;
+  color: #173a60;
+  font: inherit;
+}
+
+.listing-card-field input,
+.listing-card-field select {
+  padding: 10px 12px;
+}
+
+.listing-card-field input:focus,
+.listing-card-field select:focus,
+.listing-card-secure-field:focus-within {
+  border-color: #0a66ad;
+  outline: 3px solid rgba(10, 102, 173, 0.14);
+}
+
+.listing-card-secure-field {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 12px;
+}
+
+.listing-card-secure-field iframe {
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+}
+
+.listing-card-security-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  color: #526a82;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.listing-card-security-note svg {
+  flex: 0 0 auto;
+  color: #078c59;
+}
+
+.listing-card-submit,
+.listing-card-retry button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: #0a3d74;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.listing-card-submit:disabled,
+.listing-card-retry button:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.listing-card-submit:focus-visible,
+.listing-card-retry button:focus-visible,
+.listing-card-back:focus-visible {
+  outline: 3px solid rgba(10, 61, 116, 0.23);
+  outline-offset: 2px;
+}
+
+.listing-card-pending {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid #f0d7a2;
+  border-radius: 12px;
+  background: #fff9eb;
+  color: #80530a;
+  text-align: center;
+}
+
+.listing-card-pending > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5a900;
+  box-shadow: 0 0 0 4px rgba(229, 169, 0, 0.15);
+  animation: listing-pix-pulse 1.5s ease-in-out infinite;
+}
+
+.listing-card-pending p,
+.listing-card-retry p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.listing-card-retry {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #f0d7a2;
+  border-radius: 10px;
+  background: #fff9eb;
+  color: #80530a;
+}
+
+.listing-card-retry button {
+  min-height: 42px;
+  padding: 8px 12px;
+  background: #a76c06;
+  font-size: 0.82rem;
+}
+
+.listing-card-back {
+  justify-self: center;
+  border: 0;
+  padding: 6px 10px;
+  background: transparent;
+  color: #0a3d74;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+  cursor: pointer;
 }
 
 .listing-payment-error {
@@ -1276,6 +1467,10 @@
   }
 
   .listing-payment-methods {
+    grid-template-columns: 1fr;
+  }
+
+  .listing-card-field-row {
     grid-template-columns: 1fr;
   }
 }

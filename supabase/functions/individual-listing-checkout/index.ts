@@ -32,6 +32,19 @@ const isValidUuid = (value: unknown): value is string => (
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 )
 
+const isValidCpf = (value: string) => {
+  const cpf = value.replace(/\D/g, '')
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false
+  const checkDigit = (length: number) => {
+    const sum = cpf.slice(0, length).split('').reduce((total, digit, index) => (
+      total + Number(digit) * (length + 1 - index)
+    ), 0)
+    const remainder = (sum * 10) % 11
+    return remainder === 10 ? 0 : remainder
+  }
+  return checkDigit(9) === Number(cpf[9]) && checkDigit(10) === Number(cpf[10])
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get('Origin')
   const siteUrl = Deno.env.get('MERCADO_PAGO_SITE_URL')
@@ -70,7 +83,21 @@ Deno.serve(async (request) => {
   if (!siteOrigin) return respond({ error: 'MERCADO_PAGO_SITE_URL precisa ser uma URL HTTPS válida.' }, 503)
   if (origin && origin !== siteOrigin) return respond({ error: 'Origem não autorizada.' }, 403)
 
-  let body: { listingId?: number; paymentMethod?: string; attemptKey?: string }
+  let body: {
+    listingId?: number
+    paymentMethod?: string
+    attemptKey?: string
+    action?: string
+    cardPayment?: {
+      token?: string
+      paymentMethodId?: string
+      issuerId?: string
+      installments?: number
+      identificationType?: string
+      identificationNumber?: string
+      cardholderName?: string
+    }
+  }
   try {
     body = await request.json()
   } catch {
@@ -81,7 +108,8 @@ Deno.serve(async (request) => {
   const paymentMethod = body.paymentMethod
   if (!Number.isSafeInteger(listingId) || listingId <= 0
     || !['pix', 'credit_card'].includes(paymentMethod || '')
-    || (paymentMethod === 'pix' && !isValidUuid(body.attemptKey))) {
+    || (paymentMethod === 'pix' && (!isValidUuid(body.attemptKey) || body.action))
+    || (paymentMethod === 'credit_card' && !['card_config', 'card_payment'].includes(body.action || ''))) {
     return respond({ error: 'Anúncio ou forma de pagamento inválida.' }, 400)
   }
 
@@ -122,6 +150,226 @@ Deno.serve(async (request) => {
   const storedMetadata = transaction.metadata && typeof transaction.metadata === 'object'
     ? transaction.metadata as Record<string, unknown>
     : {}
+  if (paymentMethod === 'credit_card' && body.action === 'card_config') {
+    if (storedMetadata.provider_preference_id
+      || transaction.payment_method === 'pix'
+      || storedMetadata.pix_payment_id
+      || storedMetadata.pix_attempt_key
+      || storedMetadata.requested_payment_method === 'pix') {
+      return respond({ error: 'Já existe uma tentativa de pagamento pendente para esta cobrança. Conclua ou encerre essa tentativa antes de escolher o cartão.' }, 409)
+    }
+    if (['pending', 'in_process', 'approved'].includes(String(storedMetadata.card_payment_status))) {
+      return respond({ status: 'pending', transaction_id: transaction.id })
+    }
+
+    const publicKey = Deno.env.get('MERCADO_PAGO_PUBLIC_KEY')?.trim()
+    if (!publicKey
+      || (mode === 'test' && !publicKey.startsWith('TEST-'))
+      || (mode === 'production' && !publicKey.startsWith('APP_USR-'))) {
+      console.error('MERCADO_PAGO_PUBLIC_KEY ausente ou incompatível com o modo configurado.')
+      return respond({ error: 'O pagamento com cartão ainda não está configurado no servidor.' }, 503)
+    }
+    if (transaction.status === 'aguardando_confirmacao'
+      && transaction.payment_method === 'credit_card'
+      && isValidUuid(storedMetadata.card_payment_attempt_key)) {
+      return respond({
+        status: 'retry',
+        transaction_id: transaction.id,
+        attempt_key: storedMetadata.card_payment_attempt_key,
+        public_key: publicKey,
+      })
+    }
+    return respond({ status: 'ready', public_key: publicKey })
+  }
+
+  if (paymentMethod === 'credit_card' && body.action === 'card_payment') {
+    const retryingReservedAttempt = storedMetadata.card_payment_attempt_key === body.attemptKey
+      && !['rejected', 'cancelled'].includes(String(storedMetadata.card_payment_status))
+    const cardPayment = body.cardPayment
+    const cardToken = typeof cardPayment?.token === 'string' ? cardPayment.token.trim() : ''
+    const paymentMethodId = typeof cardPayment?.paymentMethodId === 'string'
+      ? cardPayment.paymentMethodId.trim()
+      : ''
+    const issuerId = typeof cardPayment?.issuerId === 'string' ? cardPayment.issuerId.trim() : ''
+    const cardholderName = typeof cardPayment?.cardholderName === 'string'
+      ? cardPayment.cardholderName.trim().replace(/\s+/g, ' ')
+      : ''
+    const payerCpf = typeof cardPayment?.identificationNumber === 'string'
+      ? cardPayment.identificationNumber.replace(/\D/g, '')
+      : ''
+    const installments = Number(cardPayment?.installments)
+    if (!isValidUuid(body.attemptKey)
+      || cardToken.length < 16
+      || cardToken.length > 512
+      || !/^[a-z0-9_-]{2,64}$/i.test(paymentMethodId)
+      || !/^\d+$/.test(issuerId)
+      || !Number.isSafeInteger(installments)
+      || installments < 1
+      || installments > 24
+      || cardPayment?.identificationType !== 'CPF'
+      || !isValidCpf(payerCpf)
+      || !cardholderName
+      || cardholderName.length > 120
+      || !userData.user.email) {
+      return respond({ error: 'Confira o nome, o CPF e os dados tokenizados do cartão antes de tentar novamente.' }, 400)
+    }
+    if (storedMetadata.provider_preference_id
+      || transaction.payment_method === 'pix'
+      || storedMetadata.pix_payment_id
+      || storedMetadata.pix_attempt_key
+      || storedMetadata.requested_payment_method === 'pix') {
+      return respond({ error: 'Já existe uma tentativa de pagamento pendente para esta cobrança. Conclua ou encerre essa tentativa antes de escolher o cartão.' }, 409)
+    }
+
+    const { data: preparedAttempt, error: prepareError } = await serviceClient.rpc(
+      'prepare_individual_listing_card_attempt',
+      {
+        target_transaction_id: transaction.id,
+        target_listing_id: listingId,
+        requested_attempt_key: body.attemptKey,
+      },
+    )
+    if (prepareError) {
+      console.error('Falha ao preparar uma tentativa de pagamento com cartão:', prepareError.message)
+      return respond({ error: prepareError.message.includes('Já existe')
+        ? prepareError.message
+        : 'Não foi possível preparar o pagamento com cartão. Tente novamente.' }, 409)
+    }
+    if (preparedAttempt !== body.attemptKey) {
+      return respond({ error: 'A chave segura da tentativa de cartão não corresponde à solicitação.' }, 409)
+    }
+
+    const paymentBody = {
+      transaction_amount: transaction.amount_cents / 100,
+      token: cardToken,
+      description: transaction.transaction_type === 'individual_reactivation'
+        ? `Renovação do anúncio: ${listing.title}`
+        : `Publicação do anúncio: ${listing.title}`,
+      installments,
+      payment_method_id: paymentMethodId,
+      issuer_id: Number(issuerId),
+      payer: {
+        email: userData.user.email,
+        first_name: cardholderName.split(' ')[0],
+        last_name: cardholderName.split(' ').slice(1).join(' ') || cardholderName.split(' ')[0],
+        identification: { type: 'CPF', number: payerCpf },
+      },
+      external_reference: transaction.id,
+      notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
+      metadata: { billing_transaction_id: transaction.id, listing_id: listing.id },
+    }
+
+    let cardResponse: Response
+    try {
+      cardResponse = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': body.attemptKey,
+        },
+        body: JSON.stringify(paymentBody),
+      })
+    } catch {
+      console.error('Falha de rede ao criar pagamento com cartão; a tentativa permanece reservada para retry idempotente.')
+      return respond({ error: 'Não foi possível confirmar a resposta do Mercado Pago. Tente novamente sem alterar os dados do cartão.' }, 502)
+    }
+
+    const cardResult = await cardResponse.json().catch(() => null)
+    if (!cardResponse.ok) {
+      console.error('Mercado Pago recusou a criação do pagamento com cartão:', cardResponse.status)
+      const causes = Array.isArray(cardResult?.cause) ? cardResult.cause : []
+      const idempotencyConflict = cardResponse.status === 409
+        || String(cardResult?.message || '').toLowerCase().includes('idempotency')
+        || causes.some((cause: Record<string, unknown>) => (
+          String(cause.code || '').toLowerCase().includes('idempotency')
+          || String(cause.description || '').toLowerCase().includes('idempotency')
+        ))
+      if (retryingReservedAttempt || idempotencyConflict || cardResponse.status >= 500) {
+        return respond({ error: 'Não foi possível confirmar a resposta do Mercado Pago. Repita a tentativa sem alterar os dados para evitar uma cobrança duplicada.' }, 502)
+      }
+      const { error: releaseError } = await serviceClient.rpc('release_individual_listing_card_attempt', {
+        target_transaction_id: transaction.id,
+        target_listing_id: listingId,
+        target_attempt_key: body.attemptKey,
+      })
+      if (releaseError) {
+        console.error('Falha ao liberar a tentativa de cartão recusada antes da criação do pagamento:', releaseError.message)
+        return respond({ error: 'O Mercado Pago não aceitou a tentativa e não foi possível liberar a cobrança. Entre em contato com o suporte.' }, 500)
+      }
+      return respond({
+        status: 'rejected',
+        message: 'O Mercado Pago não conseguiu processar este cartão. Confira os dados ou tente outro cartão.',
+      })
+    }
+
+    const paymentId = String(cardResult?.id || '')
+    const externalStatus = ['pending', 'in_process', 'approved', 'rejected', 'cancelled'].includes(cardResult?.status)
+      ? cardResult.status
+      : 'in_process'
+    const expectedCollectorId = Deno.env.get('MERCADO_PAGO_COLLECTOR_ID')?.trim()
+    if (!/^\d+$/.test(paymentId)
+      || cardResult?.external_reference !== transaction.id
+      || cardResult?.payment_type_id !== 'credit_card'
+      || cardResult?.payment_method_id !== paymentMethodId
+      || cardResult?.currency_id !== 'BRL'
+      || Math.round(Number(cardResult?.transaction_amount) * 100) !== transaction.amount_cents
+      || cardResult?.live_mode !== (mode === 'production')
+      || (expectedCollectorId && String(cardResult?.collector_id) !== expectedCollectorId)) {
+      console.error('Mercado Pago retornou dados incompatíveis para a tentativa de cartão.')
+      if (/^\d+$/.test(paymentId) && cardResult?.external_reference === transaction.id) {
+        const { error: recordMismatchError } = await serviceClient.rpc('record_individual_listing_card_attempt', {
+          target_transaction_id: transaction.id,
+          target_listing_id: listingId,
+          target_attempt_key: body.attemptKey,
+          external_payment_id: paymentId,
+          external_payment_status: externalStatus === 'rejected' || externalStatus === 'cancelled'
+            ? externalStatus
+            : 'in_process',
+        })
+        if (recordMismatchError) console.error('Falha ao reservar a resposta incompatível do Mercado Pago:', recordMismatchError.message)
+      }
+      return respond({ error: 'O pagamento retornou dados que não correspondem à cobrança. A tentativa foi bloqueada para evitar uma cobrança duplicada.' }, 502)
+    }
+
+    const { error: recordCardError } = await serviceClient.rpc('record_individual_listing_card_attempt', {
+      target_transaction_id: transaction.id,
+      target_listing_id: listingId,
+      target_attempt_key: body.attemptKey,
+      external_payment_id: paymentId,
+      external_payment_status: externalStatus,
+    })
+    if (recordCardError) {
+      console.error('Falha ao registrar o resultado do pagamento com cartão:', recordCardError.message)
+      return respond({ error: 'O cartão foi enviado ao Mercado Pago, mas o sistema ainda não registrou a resposta. Tente novamente sem alterar os dados do cartão.' }, 500)
+    }
+
+    if (externalStatus === 'approved') {
+      const { error: confirmationError } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+        target_transaction_id: transaction.id,
+        external_payment_id: paymentId,
+        selected_payment_method: 'credit_card',
+      })
+      if (confirmationError) {
+        console.error('Falha ao confirmar o cartão aprovado imediatamente:', confirmationError.message)
+        return respond({ status: 'pending', transaction_id: transaction.id })
+      }
+      return respond({ status: 'paid', transaction_id: transaction.id })
+    }
+
+    if (externalStatus === 'rejected' || externalStatus === 'cancelled') {
+      return respond({
+        status: 'rejected',
+        message: 'O pagamento não foi aprovado. Confira os dados ou tente outro cartão.',
+      })
+    }
+    return respond({ status: 'pending', transaction_id: transaction.id })
+  }
+
+  if (paymentMethod === 'credit_card') {
+    return respond({ error: 'O cartão deve ser processado pelo formulário seguro do Mora Fácil.' }, 400)
+  }
+
   if (paymentMethod === 'pix') {
     if (!userData.user.email) {
       return respond({ error: 'Sua conta precisa ter um e-mail válido para gerar o Pix.' }, 400)

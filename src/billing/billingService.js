@@ -44,9 +44,15 @@ export async function requestIndividualListingReactivation(client, listingId) {
   }))
 }
 
-export async function startIndividualListingCheckout(client, listingId, paymentMethod, attemptKey) {
+export async function startIndividualListingCheckout(client, listingId, paymentMethod, attemptKey, options = {}) {
   const { data, error } = await client.functions.invoke('individual-listing-checkout', {
-    body: { listingId, paymentMethod, ...(attemptKey ? { attemptKey } : {}) },
+    body: {
+      listingId,
+      paymentMethod,
+      ...(attemptKey ? { attemptKey } : {}),
+      ...(options.action ? { action: options.action } : {}),
+      ...(options.cardPayment ? { cardPayment: options.cardPayment } : {}),
+    },
   })
   if (error) {
     const response = error.context

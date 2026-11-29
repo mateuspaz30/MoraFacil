@@ -669,28 +669,204 @@ function MapListingOverlay({ listing, target, onClose }) {
   )
 }
 
-function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCheckPayment, onPaymentApproved }) {
+let mercadoPagoSdkPromise
+const loadMercadoPagoSdk = () => {
+  if (window.MercadoPago) return Promise.resolve(window.MercadoPago)
+  if (mercadoPagoSdkPromise) return mercadoPagoSdkPromise
+
+  mercadoPagoSdkPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'https://sdk.mercadopago.com/js/v2'
+    script.async = true
+    script.onload = () => {
+      if (window.MercadoPago) resolve(window.MercadoPago)
+      else reject(new Error('Não foi possível iniciar o formulário seguro do Mercado Pago.'))
+    }
+    script.onerror = () => {
+      mercadoPagoSdkPromise = null
+      reject(new Error('Não foi possível carregar o formulário seguro do Mercado Pago.'))
+    }
+    document.head.appendChild(script)
+  })
+  return mercadoPagoSdkPromise
+}
+
+function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
+  const callbacksRef = useRef({ onSubmit, onReady, onSdkError })
+
+  useEffect(() => {
+    callbacksRef.current = { onSubmit, onReady, onSdkError }
+  }, [onSubmit, onReady, onSdkError])
+
+  useEffect(() => {
+    let active = true
+    let cardForm = null
+    loadMercadoPagoSdk()
+      .then((MercadoPago) => {
+        if (!active) return
+        const sdk = new MercadoPago(publicKey, { locale: 'pt-BR' })
+        cardForm = sdk.cardForm({
+          amount: '4.90',
+          iframe: true,
+          form: {
+            id: 'listing-credit-card-form',
+            cardholderName: { id: 'listing-cardholder-name' },
+            cardholderEmail: { id: 'listing-cardholder-email' },
+            cardNumber: { id: 'listing-card-number', placeholder: '0000 0000 0000 0000' },
+            expirationDate: { id: 'listing-card-expiration', placeholder: 'MM/AA' },
+            securityCode: { id: 'listing-card-security-code', placeholder: 'CVV' },
+            installments: { id: 'listing-card-installments' },
+            identificationType: { id: 'listing-card-identification-type' },
+            identificationNumber: { id: 'listing-card-identification-number' },
+            issuer: { id: 'listing-card-issuer' },
+          },
+          callbacks: {
+            onFormMounted(error) {
+              if (!active) return
+              if (error) callbacksRef.current.onSdkError('Não foi possível preparar os campos seguros do cartão.')
+              else callbacksRef.current.onReady()
+            },
+            onSubmit(event) {
+              event.preventDefault()
+              try {
+                const cardData = cardForm?.getCardFormData()
+                const nameInput = document.getElementById('listing-cardholder-name')
+                callbacksRef.current.onSubmit({
+                  ...cardData,
+                  cardholderName: nameInput?.value || '',
+                })
+              } catch {
+                callbacksRef.current.onSdkError('Não foi possível tokenizar o cartão. Confira os campos e tente novamente.')
+              }
+            },
+            onError() {
+              if (active) callbacksRef.current.onSdkError('Confira os dados do cartão e tente novamente.')
+            },
+          },
+        })
+      })
+      .catch(() => {
+        if (active) callbacksRef.current.onSdkError('Não foi possível carregar o formulário seguro do Mercado Pago.')
+      })
+
+    return () => {
+      active = false
+      cardForm?.unmount()
+    }
+  }, [publicKey])
+
+  return (
+    <form
+      id="listing-credit-card-form"
+      className={`listing-card-form${busy ? ' is-processing' : ''}`}
+      onSubmit={(event) => event.preventDefault()}
+    >
+      <div className="listing-card-fields">
+        <label className="listing-card-field">
+          <span>Número do cartão</span>
+          <div id="listing-card-number" className="listing-card-secure-field" data-checkout="cardNumber" aria-label="Número do cartão" />
+        </label>
+        <div className="listing-card-field-row">
+          <label className="listing-card-field">
+            <span>Data de vencimento (mm/aa)</span>
+            <div id="listing-card-expiration" className="listing-card-secure-field" data-checkout="expirationDate" aria-label="Data de vencimento, mês e ano" />
+          </label>
+          <label className="listing-card-field">
+            <span>Código de segurança</span>
+            <div id="listing-card-security-code" className="listing-card-secure-field" data-checkout="securityCode" aria-label="Código de segurança" />
+          </label>
+        </div>
+        <label className="listing-card-field">
+          <span>Nome do titular como aparece no cartão</span>
+          <input
+            id="listing-cardholder-name"
+            name="cardholderName"
+            data-checkout="cardholderName"
+            type="text"
+            autoComplete="cc-name"
+            maxLength="120"
+            defaultValue={cardholderName}
+            required
+          />
+        </label>
+        <div className="listing-card-field-row">
+          <label className="listing-card-field">
+            <span>Tipo de documento</span>
+            <select id="listing-card-identification-type" name="identificationType" data-checkout="identificationType" defaultValue="CPF" required>
+              <option value="CPF">CPF</option>
+            </select>
+          </label>
+          <label className="listing-card-field">
+            <span>Documento do titular (CPF)</span>
+            <input
+              id="listing-card-identification-number"
+              name="identificationNumber"
+              data-checkout="identificationNumber"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength="11"
+              pattern="[0-9]{11}"
+              placeholder="Somente números"
+              defaultValue={onlyDigits(cpf).slice(0, 11)}
+              required
+            />
+          </label>
+        </div>
+        <label className="listing-card-field">
+          <span>Banco emissor</span>
+          <select id="listing-card-issuer" name="issuer" data-checkout="issuer" defaultValue="" required>
+            <option value="">Selecione o emissor</option>
+          </select>
+        </label>
+        <label className="listing-card-field">
+          <span>Parcelas</span>
+          <select id="listing-card-installments" name="installments" data-checkout="installments" defaultValue="" required>
+            <option value="">Selecione as parcelas</option>
+          </select>
+        </label>
+      </div>
+      <input id="listing-cardholder-email" name="cardholderEmail" data-checkout="cardholderEmail" type="hidden" defaultValue={email} />
+      <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.</p>
+      <button className="listing-card-submit" type="submit" disabled={!ready || busy || retryPending}>
+        {busy ? 'Processando pagamento…' : retryPending ? 'Confira a tentativa abaixo' : 'Pagar'}
+      </button>
+    </form>
+  )
+}
+
+function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onLoadCardConfig, onCheckPayment, onPaymentApproved, cardholderName, cpf, email }) {
   const [paymentStartingMethod, setPaymentStartingMethod] = useState('')
   const [paymentError, setPaymentError] = useState('')
   const [pixPayment, setPixPayment] = useState(null)
   const [pixAttemptKey, setPixAttemptKey] = useState(() => crypto.randomUUID())
   const [pixSecondsRemaining, setPixSecondsRemaining] = useState(0)
   const [pixCopied, setPixCopied] = useState(false)
+  const [cardConfig, setCardConfig] = useState(null)
+  const [cardPayment, setCardPayment] = useState(null)
+  const [cardFormReady, setCardFormReady] = useState(false)
+  const [cardRetry, setCardRetry] = useState(null)
+  const [cardRetryNeedsAction, setCardRetryNeedsAction] = useState(false)
+  const cardSubmittingRef = useRef(false)
   const billingStatus = listing.billing_status
   const paymentConfirmed = billingStatus === 'pago'
   const releasedWithoutPayment = ['isento', 'cortesia_admin'].includes(billingStatus)
   const awaitingConfirmation = billingStatus === 'aguardando_confirmacao'
   const released = paymentConfirmed || releasedWithoutPayment
-  const activeStep = released ? 2 : awaitingConfirmation || paymentStartingMethod || pixPayment ? 1 : 0
+  const activeStep = released ? 2 : awaitingConfirmation || paymentStartingMethod || pixPayment || cardPayment ? 1 : 0
   const pixExpired = Boolean(pixPayment && pixSecondsRemaining <= 0)
   const pixCountdown = `${String(Math.floor(pixSecondsRemaining / 60)).padStart(2, '0')}:${String(pixSecondsRemaining % 60).padStart(2, '0')}`
-  const statusMessage = paymentConfirmed
+  const statusMessage = cardConfig && paymentError
+    ? 'Revise os dados do cartão ou repita a tentativa segura para continuar.'
+    : paymentConfirmed
     ? 'Pagamento confirmado. O anúncio está liberado conforme o status atual do sistema.'
     : billingStatus === 'cortesia_admin'
       ? 'Este anúncio foi liberado pelo administrador sem cobrança.'
       : billingStatus === 'isento'
         ? 'Este anúncio está isento de cobrança.'
-        : pixPayment && pixExpired
+        : cardPayment
+          ? 'Pagamento enviado ao Mercado Pago. Esta janela atualizará o anúncio assim que a aprovação for confirmada.'
+          : pixPayment && pixExpired
           ? 'O prazo deste Pix terminou. Gere um novo código para continuar.'
           : pixPayment
             ? 'Aguardando o pagamento. Esta janela vai atualizar o anúncio automaticamente após a confirmação.'
@@ -739,6 +915,33 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCh
     }
   }, [listing, onCheckPayment, onPaymentApproved, pixPayment])
 
+  useEffect(() => {
+    if (!cardPayment?.transaction_id) return undefined
+    let active = true
+    let checking = false
+    const verifyPayment = async () => {
+      if (checking) return
+      checking = true
+      try {
+        const result = await onCheckPayment(cardPayment.transaction_id)
+        if (active && result?.status === 'pago') {
+          await onPaymentApproved(listing, result.listing, 'credit_card')
+        }
+      } catch (error) {
+        console.error('Falha ao consultar a confirmação do cartão:', error)
+        if (active) setPaymentError('Não foi possível consultar a confirmação agora. O modal continuará tentando.')
+      } finally {
+        checking = false
+      }
+    }
+    verifyPayment()
+    const intervalId = window.setInterval(verifyPayment, 3000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [cardPayment, listing, onCheckPayment, onPaymentApproved])
+
   const requestPixPayment = async (newAttempt = false) => {
     const attemptKey = newAttempt ? crypto.randomUUID() : pixAttemptKey
     if (newAttempt) setPixAttemptKey(attemptKey)
@@ -766,6 +969,97 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCh
     }
   }
 
+  const requestCardConfiguration = async () => {
+    setPaymentStartingMethod('credit_card')
+    setPaymentError('')
+    try {
+      const result = await onLoadCardConfig(listing)
+      if (result?.status === 'pending' && result.transaction_id) {
+        setCardConfig({ pending: true })
+        setCardPayment(result)
+        return
+      }
+      if (!result?.public_key) throw new Error('O servidor não retornou a chave pública do Mercado Pago.')
+      setCardConfig(result)
+      setCardFormReady(false)
+      setCardRetry(null)
+      setCardRetryNeedsAction(false)
+    } catch (error) {
+      setPaymentError(error.message)
+    } finally {
+      setPaymentStartingMethod('')
+    }
+  }
+
+  const submitCardAttempt = async (attempt) => {
+    if (cardSubmittingRef.current) return
+    cardSubmittingRef.current = true
+    setPaymentStartingMethod('credit_card')
+    setPaymentError('')
+    setCardRetryNeedsAction(false)
+    try {
+      const result = await onStartPayment(listing, 'credit_card', attempt.attemptKey, attempt.cardPayment)
+      if (result?.status === 'paid') {
+        setCardRetry(null)
+        await onPaymentApproved(listing, result.transaction_id, 'credit_card')
+        return
+      }
+      if (result?.status === 'rejected') {
+        setCardRetry(null)
+        setPaymentError(result.message || 'O pagamento não foi aprovado. Confira os dados ou tente outro cartão.')
+        return
+      }
+      if (result?.status === 'pending' && result.transaction_id) {
+        setCardRetry(null)
+        setCardPayment(result)
+        return
+      }
+      throw new Error('O Mercado Pago não retornou o status desta tentativa de pagamento.')
+    } catch (error) {
+      setPaymentError(error.message)
+      setCardRetry(attempt)
+      setCardRetryNeedsAction(true)
+    } finally {
+      cardSubmittingRef.current = false
+      setPaymentStartingMethod('')
+    }
+  }
+
+  const handleCardFormSubmit = (cardData) => {
+    if (cardRetryNeedsAction) {
+      setPaymentError('Tente novamente a solicitação pendente antes de iniciar uma nova tentativa.')
+      return
+    }
+    const cpfNumber = onlyDigits(cardData.identificationNumber || '')
+    if (!hasValidCpf(cpfNumber)) {
+      setPaymentError('Informe um CPF válido para o titular do cartão.')
+      return
+    }
+    if (cardData.identificationType !== 'CPF'
+      || !cardData.token
+      || !cardData.paymentMethodId
+      || !cardData.issuerId
+      || !cardData.installments
+      || !cardData.cardholderName.trim()) {
+      setPaymentError('Confira todos os dados do cartão, do titular e as parcelas.')
+      return
+    }
+    const attempt = {
+      attemptKey: cardConfig.attempt_key || crypto.randomUUID(),
+      cardPayment: {
+        token: cardData.token,
+        paymentMethodId: cardData.paymentMethodId,
+        issuerId: String(cardData.issuerId),
+        installments: Number(cardData.installments),
+        identificationType: cardData.identificationType,
+        identificationNumber: cpfNumber,
+        cardholderName: cardData.cardholderName.trim(),
+      },
+    }
+    setCardRetry(attempt)
+    void submitCardAttempt(attempt)
+  }
+
   const copyPixCode = async () => {
     try {
       await navigator.clipboard.writeText(pixPayment.qr_code)
@@ -783,7 +1077,8 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCh
         <header className="listing-payment-heading">
           <div>
             <span className="listing-payment-eyebrow">Pagamento do anúncio</span>
-            <h2 id="listing-payment-title">{listing.title}</h2>
+            <h2 id="listing-payment-title">{cardConfig ? 'Pague com cartão de crédito' : listing.title}</h2>
+            {cardConfig && <p className="listing-card-listing-title">{listing.title}</p>}
           </div>
           <button type="button" className="listing-payment-close" aria-label="Fechar pagamento" onClick={onClose}>×</button>
         </header>
@@ -802,8 +1097,8 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCh
           ))}
         </ol>
 
-        <div className="listing-payment-amount">
-          <span>Valor do pagamento</span>
+        <div className={`listing-payment-amount${cardConfig ? ' is-card-checkout' : ''}`}>
+          <span>{cardConfig ? 'Total a pagar' : 'Valor do pagamento'}</span>
           <strong>{releasedWithoutPayment ? 'R$ 0,00' : 'R$ 4,90'}</strong>
         </div>
 
@@ -831,7 +1126,7 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCh
           </div>
         )}
 
-        {!released && !pixPayment && (
+        {!released && !pixPayment && !cardConfig && !cardPayment && (
           <>
             <h3 className="listing-payment-methods-title">Forma de pagamento</h3>
             <div className="listing-payment-methods">
@@ -839,24 +1134,57 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCh
                 <QrCode size={22} aria-hidden="true" />
                 <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do Mora Fácil</small></span>
               </button>
-              <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={async () => {
-                setPaymentStartingMethod('credit_card')
-                setPaymentError('')
-                try {
-                  await onStartPayment(listing, 'credit_card')
-                } catch (error) {
-                  setPaymentError(error.message)
-                  setPaymentStartingMethod('')
-                }
-              }}>
+              <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={requestCardConfiguration}>
                 <CreditCard size={22} aria-hidden="true" />
-                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Abrindo cartão…' : 'Pagar com cartão'}</strong><small>Checkout seguro Mercado Pago</small></span>
+                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Preparando cartão…' : 'Pagar com cartão'}</strong><small>Formulário seguro no Mora Fácil</small></span>
               </button>
             </div>
             <p className="listing-payment-integration-note">
               A liberação só acontece após a confirmação segura do pagamento pelo servidor.
             </p>
           </>
+        )}
+
+        {cardConfig && !cardPayment && !released && !pixPayment && (
+          <div className="listing-card-checkout">
+            <IndividualListingCreditCardForm
+              publicKey={cardConfig.public_key}
+              cardholderName={cardholderName}
+              cpf={cpf}
+              email={email}
+              busy={paymentStartingMethod === 'credit_card'}
+              ready={cardFormReady}
+              retryPending={cardRetryNeedsAction}
+              onSubmit={handleCardFormSubmit}
+              onReady={() => setCardFormReady(true)}
+              onSdkError={setPaymentError}
+            />
+            {cardRetryNeedsAction && (
+              <div className="listing-card-retry">
+                <p>A resposta da tentativa ainda não foi confirmada. Repita a mesma solicitação para evitar uma cobrança duplicada.</p>
+                <button type="button" disabled={paymentStartingMethod === 'credit_card'} onClick={() => submitCardAttempt(cardRetry)}>
+                  {paymentStartingMethod === 'credit_card' ? 'Verificando…' : 'Tentar novamente com segurança'}
+                </button>
+              </div>
+            )}
+            <button type="button" className="listing-card-back" disabled={paymentStartingMethod === 'credit_card'} onClick={() => {
+              setCardConfig(null)
+              setCardFormReady(false)
+              setCardRetry(null)
+              setCardRetryNeedsAction(false)
+              setPaymentError('')
+            }}>
+              Voltar para as formas de pagamento
+            </button>
+          </div>
+        )}
+
+        {cardPayment && !released && (
+          <div className="listing-card-pending" role="status">
+            <span aria-hidden="true" />
+            <strong>Processando pagamento pelo Mercado Pago</strong>
+            <p>A aprovação pode levar alguns instantes. O anúncio será atualizado automaticamente após a confirmação.</p>
+          </div>
         )}
 
         {pixPayment && pixExpired && !released && (
@@ -2898,37 +3226,41 @@ function App() {
     setListingPaymentDialog(listing)
   }
 
-  const startIndividualListingPayment = async (listing, paymentMethod, attemptKey) => {
+  const loadIndividualListingCardConfig = async (listing) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta antes de iniciar o pagamento.')
+    return startIndividualListingCheckout(
+      supabase,
+      listing.id,
+      'credit_card',
+      undefined,
+      { action: 'card_config' },
+    )
+  }
+
+  const startIndividualListingPayment = async (listing, paymentMethod, attemptKey, cardPayment) => {
     if (!supabase || !authUser) throw new Error('Entre na sua conta antes de iniciar o pagamento.')
     const checkoutResult = await startIndividualListingCheckout(
       supabase,
       listing.id,
       paymentMethod,
       attemptKey,
+      paymentMethod === 'credit_card'
+        ? { action: 'card_payment', cardPayment }
+        : undefined,
     )
     if (paymentMethod === 'pix') return checkoutResult
-    const { checkout_url: checkoutUrl, status, error } = checkoutResult
-    if (error) throw new Error(error)
-    if (typeof checkoutUrl !== 'string') throw new Error('O servidor não retornou o endereço seguro do checkout.')
-
-    let checkout
-    try {
-      checkout = new URL(checkoutUrl)
-    } catch {
-      throw new Error('O servidor retornou um endereço de checkout inválido.')
+    if (checkoutResult.status === 'pending' || checkoutResult.status === 'rejected') {
+      const updatedListing = {
+        ...listing,
+        billing_status: checkoutResult.status === 'pending' ? 'aguardando_confirmacao' : 'pendente_pagamento',
+      }
+      setUserListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
+      setPublishedListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
+      setListingPaymentDialog((current) => (
+        current && String(current.id) === String(listing.id) ? updatedListing : current
+      ))
     }
-    if (checkout.protocol !== 'https:'
-      || !(checkout.hostname === 'mercadopago.com.br'
-        || checkout.hostname.endsWith('.mercadopago.com.br')
-        || checkout.hostname === 'mercadopago.com'
-        || checkout.hostname.endsWith('.mercadopago.com'))) {
-      throw new Error('O endereço de checkout não pertence ao Mercado Pago.')
-    }
-
-    const updatedListing = { ...listing, billing_status: status || 'aguardando_confirmacao' }
-    setUserListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
-    setPublishedListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
-    window.location.assign(checkout.href)
+    return checkoutResult
   }
 
   const checkIndividualListingPayment = useCallback(async (transactionId) => {
@@ -2982,7 +3314,7 @@ function App() {
       confirmedListing = payment?.listing
     }
     setListingValidityMessage({
-      text: `Pagamento Pix confirmado${confirmedListing?.title ? ` para “${confirmedListing.title}”` : ''}.`,
+      text: `Pagamento confirmado${confirmedListing?.title ? ` para “${confirmedListing.title}”` : ''}.`,
       error: false,
       listingId: listing.id,
     })
@@ -6374,8 +6706,12 @@ function App() {
           listing={listingPaymentDialog}
           onClose={() => setListingPaymentDialog(null)}
           onStartPayment={startIndividualListingPayment}
+          onLoadCardConfig={loadIndividualListingCardConfig}
           onCheckPayment={checkIndividualListingPayment}
           onPaymentApproved={closeAfterIndividualListingPayment}
+          cardholderName={accountUserProfile?.nome_completo || authUser?.user_metadata?.full_name || ''}
+          cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
+          email={authUser?.email || ''}
         />,
         document.body,
       ) : null}
