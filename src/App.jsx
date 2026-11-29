@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
-import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, CircleCheck, Clock3, Copy, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, QrCode, Ruler, Search, Settings2, Share2, Shield, Store, Tag, Trash2, User } from 'lucide-react'
+import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, Clock3, Copy, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, QrCode, Ruler, Search, Settings2, Share2, Shield, Store, Tag, Trash2, User } from 'lucide-react'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/700.css'
 import '@fontsource/inter/800.css'
@@ -5628,7 +5628,6 @@ function App() {
                         const createdAt = item.created_at && !Number.isNaN(new Date(item.created_at).getTime())
                           ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(item.created_at))
                           : 'Data não informada'
-                        const statusLabel = paymentPending ? 'Aguardando pagamento' : statusKey === 'published' ? 'Aprovado' : statusKey === 'expired' ? 'Expirado' : statusKey === 'pending' ? 'Em análise' : statusKey === 'rejected' ? 'Reprovado' : statusKey === 'paused' ? 'Pausado' : 'Concluído'
                         const daysRemaining = getIndividualListingDaysRemaining(item, listingValidityNow)
                         const canRenewIndividualListing = Boolean(item.individual_validity_started_at)
                           && ['published', 'expired', 'paused'].includes(statusKey)
@@ -5643,34 +5642,48 @@ function App() {
                                 {Number(item.bedrooms) > 0 && (
                                   <span aria-label={`${item.bedrooms} ${Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}`}>
                                     <BedDouble size={17} strokeWidth={2} aria-hidden="true" />
-                                    <span className="standard-listing-feature-full">{item.bedrooms} {Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}</span>
-                                    <span className="standard-listing-feature-mobile">{item.bedrooms} qtos</span>
+                                    {item.bedrooms} {Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}
                                   </span>
                                 )}
                                 {Number(item.bathrooms) > 0 && (
                                   <span aria-label={`${item.bathrooms} ${Number(item.bathrooms) === 1 ? 'banheiro' : 'banheiros'}`}>
                                     <Bath size={17} strokeWidth={2} aria-hidden="true" />
-                                    <span className="standard-listing-feature-full">{item.bathrooms} {Number(item.bathrooms) === 1 ? 'banheiro' : 'banheiros'}</span>
-                                    <span className="standard-listing-feature-mobile">{item.bathrooms} banh.</span>
+                                    {item.bathrooms} {Number(item.bathrooms) === 1 ? 'banheiro' : 'banheiros'}
                                   </span>
                                 )}
                                 {Number(item.parking_spaces || item.garages) > 0 && (
                                   <span aria-label={`${item.parking_spaces || item.garages} ${Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}`}>
                                     <Car size={17} strokeWidth={2} aria-hidden="true" />
-                                    <span className="standard-listing-feature-full">{item.parking_spaces || item.garages} {Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}</span>
-                                    <span className="standard-listing-feature-mobile">{item.parking_spaces || item.garages} {Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}</span>
+                                    {item.parking_spaces || item.garages} {Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}
                                   </span>
                                 )}
                                 <span aria-label={propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : `Área: ${formatArea(item.area)}`}>
                                   <Ruler size={17} strokeWidth={2} aria-hidden="true" />
-                                  <span className="standard-listing-feature-full">{propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}</span>
-                                  <span className="standard-listing-feature-mobile">{formatArea(item.area)}</span>
+                                  {propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}
                                 </span>
                               </div>
-                              <span className={`standard-listing-status ${paymentPending ? 'pending' : statusKey}`}><i aria-hidden="true" /><CircleCheck size={15} strokeWidth={2.4} aria-hidden="true" />{statusLabel}</span>
+                              <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
+                                {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
+                                  const isPublished = listingApproved && index === 2
+                                  const isComplete = index < listingProgressStep || isPublished
+                                  const isCurrent = index === listingProgressStep && !listingApproved
+                                  return (
+                                    <li
+                                      key={step}
+                                      className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
+                                      aria-current={isCurrent ? 'step' : undefined}
+                                    >
+                                      <span className="standard-listing-progress-indicator">
+                                        {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
+                                      </span>
+                                      <span className="standard-listing-progress-label">{step}</span>
+                                    </li>
+                                  )
+                                })}
+                              </ol>
                               <p className={`standard-listing-date${daysRemaining !== null && statusKey === 'published' ? ' has-validity' : ''}`}>
                                 <CalendarDays size={17} strokeWidth={2} aria-hidden="true" />
-                                <span>Publicado em {createdAt}</span>
+                                <span>Cadastrado em {createdAt}</span>
                                 {daysRemaining !== null && statusKey === 'published' && (
                                   <span className="standard-listing-validity">· Expira em {daysRemaining} {daysRemaining === 1 ? 'dia' : 'dias'}</span>
                                 )}
@@ -5685,18 +5698,6 @@ function App() {
                                   <div><strong>{Number(item.whatsapp_clicks) || 0}</strong><span>cliques no WhatsApp</span></div>
                                 </div>
                               </div>
-                              <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
-                                {['Aguardando pagamento', 'Aguardando análise', 'Anúncio aprovado'].map((step, index) => (
-                                  <li
-                                    key={step}
-                                    className={index < listingProgressStep ? 'is-complete' : index === listingProgressStep ? 'is-current' : ''}
-                                    aria-current={index === listingProgressStep ? 'step' : undefined}
-                                  >
-                                    <span>{index < listingProgressStep ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : index + 1}</span>
-                                    {step}
-                                  </li>
-                                ))}
-                              </ol>
                             </div>
                             <div className="standard-listing-actions">
                               {isAdmin && (
