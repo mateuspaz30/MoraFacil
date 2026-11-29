@@ -6457,10 +6457,11 @@ dl.my-area-profile-grid > div {
 }
 
 .standard-listing-progress {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   min-width: 0;
-  align-items: center;
-  gap: 0;
+  align-items: start;
+  gap: 4px;
   margin: 6px 0 0;
   padding: 0;
   list-style: none;
@@ -6470,7 +6471,6 @@ dl.my-area-profile-grid > div {
   position: relative;
   display: flex;
   min-width: 0;
-  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   gap: 5px;
@@ -6481,12 +6481,12 @@ dl.my-area-profile-grid > div {
   text-align: center;
 }
 
-.standard-listing-progress li + li::before {
+.standard-listing-progress li:not(:last-child)::after {
   position: absolute;
   z-index: 0;
-  top: 12px;
-  left: calc(-100% + 26px);
-  width: calc(100% - 26px);
+  top: 13px;
+  right: calc(-50% + 13px);
+  left: calc(50% + 13px);
   height: 2px;
   background: #d7e0e9;
   content: "";
@@ -6541,9 +6541,7 @@ dl.my-area-profile-grid > div {
   color: #fff;
 }
 
-.standard-listing-progress li.is-current::before,
-.standard-listing-progress li.is-complete::before,
-.standard-listing-progress li.is-published::before {
+.standard-listing-progress li.is-complete::after {
   background: #078c59;
 }
 
@@ -7255,28 +7253,25 @@ dl.my-area-profile-grid > div {
   }
 
   .standard-account-dashboard .standard-listing-progress {
-    align-items: flex-start;
     margin: 8px 0 2px;
-    padding: 0 5px;
+    padding: 0 3px;
   }
 
   .standard-account-dashboard .standard-listing-progress li {
-    flex: 1 1 0;
     min-width: 0;
     gap: 4px;
     font-size: 0.72rem;
     line-height: 1.3;
   }
 
-  .standard-account-dashboard .standard-listing-progress li + li::before {
-    top: 12px;
-    left: calc(-100% + 26px);
-    width: calc(100% - 26px);
+  .standard-account-dashboard .standard-listing-progress li:not(:last-child)::after {
+    top: 13px;
   }
 
   .standard-account-dashboard .standard-listing-progress-label {
     min-height: 2.6em;
-    padding: 0 3px;
+    padding: 0 6px;
+    text-align: center;
     white-space: normal;
     overflow-wrap: normal;
   }
