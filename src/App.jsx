@@ -10,7 +10,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, BILLING_STATUS_LABELS, loadAdminBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, updateProfessionalPlan } from './billing/billingService.js'
+import { assignProfessionalPlan, loadAdminBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, updateProfessionalPlan } from './billing/billingService.js'
 import AdminPanel from './AdminPanel.jsx'
 import CompanyProfileImageCropDialog from './CompanyProfileImageCropDialog.jsx'
 import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
@@ -5607,6 +5607,14 @@ function App() {
                         const purpose = getListingPurpose(item)
                         const propertyType = getListingPropertyType(item)
                         const paymentPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(item.billing_status)
+                        const normalizedListingStatus = String(item.status || '').trim().toLocaleLowerCase('pt-BR')
+                        const listingApproved = ['aprovado', 'disponível', 'disponivel', 'ativo', 'pausado'].includes(normalizedListingStatus)
+                          || ['expired', 'completed'].includes(statusKey)
+                        const listingProgressStep = paymentPending
+                          ? 0
+                          : listingApproved
+                            ? 2
+                            : 1
                         const featuredDraft = featuredDrafts[item.id] || {
                           destaqueHome: item.destaque_home === true,
                           ordemDestaque: item.ordem_destaque == null ? '' : String(item.ordem_destaque),
@@ -5631,11 +5639,33 @@ function App() {
                               <h3>{item.title}</h3>
                               <p className="standard-listing-location"><MapPin size={16} strokeWidth={2.2} aria-hidden="true" />{item.location || getListingLocation(item)}</p>
                               <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
-                              <div className="standard-listing-features">
-                                {Number(item.bedrooms) > 0 && <span><BedDouble size={17} strokeWidth={2} aria-hidden="true" />{item.bedrooms} {Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}</span>}
-                                {Number(item.bathrooms) > 0 && <span><Bath size={17} strokeWidth={2} aria-hidden="true" />{item.bathrooms} {Number(item.bathrooms) === 1 ? 'banheiro' : 'banheiros'}</span>}
-                                {Number(item.parking_spaces || item.garages) > 0 && <span><Car size={17} strokeWidth={2} aria-hidden="true" />{item.parking_spaces || item.garages} {Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}</span>}
-                                <span><Ruler size={17} strokeWidth={2} aria-hidden="true" />{propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}</span>
+                              <div className="standard-listing-features" aria-label="Características do imóvel">
+                                {Number(item.bedrooms) > 0 && (
+                                  <span aria-label={`${item.bedrooms} ${Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}`}>
+                                    <BedDouble size={17} strokeWidth={2} aria-hidden="true" />
+                                    <span className="standard-listing-feature-full">{item.bedrooms} {Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}</span>
+                                    <span className="standard-listing-feature-mobile">{item.bedrooms} qtos</span>
+                                  </span>
+                                )}
+                                {Number(item.bathrooms) > 0 && (
+                                  <span aria-label={`${item.bathrooms} ${Number(item.bathrooms) === 1 ? 'banheiro' : 'banheiros'}`}>
+                                    <Bath size={17} strokeWidth={2} aria-hidden="true" />
+                                    <span className="standard-listing-feature-full">{item.bathrooms} {Number(item.bathrooms) === 1 ? 'banheiro' : 'banheiros'}</span>
+                                    <span className="standard-listing-feature-mobile">{item.bathrooms} banh.</span>
+                                  </span>
+                                )}
+                                {Number(item.parking_spaces || item.garages) > 0 && (
+                                  <span aria-label={`${item.parking_spaces || item.garages} ${Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}`}>
+                                    <Car size={17} strokeWidth={2} aria-hidden="true" />
+                                    <span className="standard-listing-feature-full">{item.parking_spaces || item.garages} {Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}</span>
+                                    <span className="standard-listing-feature-mobile">{item.parking_spaces || item.garages} {Number(item.parking_spaces || item.garages) === 1 ? 'vaga' : 'vagas'}</span>
+                                  </span>
+                                )}
+                                <span aria-label={propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : `Área: ${formatArea(item.area)}`}>
+                                  <Ruler size={17} strokeWidth={2} aria-hidden="true" />
+                                  <span className="standard-listing-feature-full">{propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}</span>
+                                  <span className="standard-listing-feature-mobile">{formatArea(item.area)}</span>
+                                </span>
                               </div>
                               <span className={`standard-listing-status ${paymentPending ? 'pending' : statusKey}`}><i aria-hidden="true" /><CircleCheck size={15} strokeWidth={2.4} aria-hidden="true" />{statusLabel}</span>
                               <p className={`standard-listing-date${daysRemaining !== null && statusKey === 'published' ? ' has-validity' : ''}`}>
@@ -5655,6 +5685,18 @@ function App() {
                                   <div><strong>{Number(item.whatsapp_clicks) || 0}</strong><span>cliques no WhatsApp</span></div>
                                 </div>
                               </div>
+                              <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
+                                {['Aguardando pagamento', 'Aguardando análise', 'Anúncio aprovado'].map((step, index) => (
+                                  <li
+                                    key={step}
+                                    className={index < listingProgressStep ? 'is-complete' : index === listingProgressStep ? 'is-current' : ''}
+                                    aria-current={index === listingProgressStep ? 'step' : undefined}
+                                  >
+                                    <span>{index < listingProgressStep ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : index + 1}</span>
+                                    {step}
+                                  </li>
+                                ))}
+                              </ol>
                             </div>
                             <div className="standard-listing-actions">
                               {isAdmin && (
@@ -5701,12 +5743,6 @@ function App() {
                                 </form>
                               )}
                               {statusKey === 'published' && <button type="button" className="standard-listing-view" onClick={() => navigateToPath(getListingDetailUrl(item))}><ExternalLink size={16} strokeWidth={2.2} aria-hidden="true" />Ver anúncio</button>}
-                              {item.billing_status && item.billing_status !== 'isento' && (
-                                <p className="standard-listing-billing-state" role="status">
-                                  {BILLING_STATUS_LABELS[item.billing_status] || item.billing_status}
-                                  {item.billing_status === 'pendente_pagamento' && ' · R$ 4,90'}
-                                </p>
-                              )}
                               {accountUserType === 'pessoa_fisica' && paymentPending && (
                                 <button type="button" className="standard-listing-view" aria-haspopup="dialog" onClick={(event) => {
                                   event.stopPropagation()

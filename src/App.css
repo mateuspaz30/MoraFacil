@@ -6444,6 +6444,10 @@ dl.my-area-profile-grid > div {
   font-size: 0.66rem;
 }
 
+.standard-listing-feature-mobile {
+  display: none !important;
+}
+
 .standard-listing-features span {
   display: inline-flex;
   align-items: center;
@@ -6454,6 +6458,72 @@ dl.my-area-profile-grid > div {
 .standard-listing-features svg {
   flex: 0 0 17px;
   color: #31516d;
+}
+
+.standard-listing-progress {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.standard-listing-progress li {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 5px;
+  color: #8a98a8;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.standard-listing-progress li + li::before {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: calc(-100% + 22px);
+  width: calc(100% - 22px);
+  height: 2px;
+  background: #d7e0e9;
+  content: "";
+  transform: translateY(-50%);
+}
+
+.standard-listing-progress li > span {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border: 1px solid #d7e0e9;
+  border-radius: 50%;
+  background: #fff;
+  color: #8492a2;
+  font-size: 0.65rem;
+}
+
+.standard-listing-progress li.is-current,
+.standard-listing-progress li.is-complete {
+  color: #087c50;
+}
+
+.standard-listing-progress li.is-current > span,
+.standard-listing-progress li.is-complete > span {
+  border-color: #078c59;
+  background: #078c59;
+  color: #fff;
+}
+
+.standard-listing-progress li.is-current::before,
+.standard-listing-progress li.is-complete::before {
+  background: #078c59;
 }
 
 .standard-listing-metrics {
@@ -6875,6 +6945,12 @@ dl.my-area-profile-grid > div {
   margin-left: 9px;
 }
 
+.standard-account-dashboard .standard-listing-features > span > span + span {
+  margin-left: 0;
+  border-left: 0;
+  padding-left: 0;
+}
+
 .standard-account-dashboard .standard-listing-status {
   align-self: flex-start;
   padding: 7px 12px;
@@ -7129,6 +7205,54 @@ dl.my-area-profile-grid > div {
     grid-column: 1;
     grid-row: 3;
     margin-top: 12px;
+  }
+
+  .standard-account-dashboard .standard-listing-features {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+    font-size: 0.68rem;
+  }
+
+  .standard-account-dashboard .standard-listing-features > span {
+    flex: 0 1 auto;
+    gap: 3px;
+  }
+
+  .standard-account-dashboard .standard-listing-features > span + span {
+    margin-left: 3px;
+    padding-left: 4px;
+  }
+
+  .standard-account-dashboard .standard-listing-features > span > .standard-listing-feature-full {
+    display: none !important;
+  }
+
+  .standard-account-dashboard .standard-listing-features > span > .standard-listing-feature-mobile {
+    display: inline-flex !important;
+  }
+
+  .standard-account-dashboard .standard-listing-progress {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    margin-top: 4px;
+  }
+
+  .standard-account-dashboard .standard-listing-progress li {
+    flex: 0 0 auto;
+    min-height: 24px;
+    white-space: nowrap;
+  }
+
+  .standard-account-dashboard .standard-listing-progress li + li::before {
+    top: -10px;
+    left: 10px;
+    width: 2px;
+    height: 20px;
+    transform: none;
   }
 }
 
