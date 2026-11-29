@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const checkoutConfigurationVersion = 'payment-types-v2'
+const pixExpirationMinutes = 31
 
 const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -25,6 +26,11 @@ const isAllowedCheckoutUrl = (value: string) => {
     return false
   }
 }
+
+const isValidUuid = (value: unknown): value is string => (
+  typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+)
 
 Deno.serve(async (request) => {
   const origin = request.headers.get('Origin')
@@ -64,7 +70,7 @@ Deno.serve(async (request) => {
   if (!siteOrigin) return respond({ error: 'MERCADO_PAGO_SITE_URL precisa ser uma URL HTTPS válida.' }, 503)
   if (origin && origin !== siteOrigin) return respond({ error: 'Origem não autorizada.' }, 403)
 
-  let body: { listingId?: number; paymentMethod?: string }
+  let body: { listingId?: number; paymentMethod?: string; attemptKey?: string }
   try {
     body = await request.json()
   } catch {
@@ -74,7 +80,8 @@ Deno.serve(async (request) => {
   const listingId = Number(body.listingId)
   const paymentMethod = body.paymentMethod
   if (!Number.isSafeInteger(listingId) || listingId <= 0
-    || !['pix', 'credit_card'].includes(paymentMethod || '')) {
+    || !['pix', 'credit_card'].includes(paymentMethod || '')
+    || (paymentMethod === 'pix' && !isValidUuid(body.attemptKey))) {
     return respond({ error: 'Anúncio ou forma de pagamento inválida.' }, 400)
   }
 
@@ -89,7 +96,7 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   })
   const [{ data: profile, error: profileError }, { data: listing, error: listingError }, { data: transaction, error: transactionError }] = await Promise.all([
-    serviceClient.from('user_profiles').select('tipo_usuario').eq('user_id', userData.user.id).maybeSingle(),
+    serviceClient.from('user_profiles').select('tipo_usuario, cpf').eq('user_id', userData.user.id).maybeSingle(),
     serviceClient.from('listings').select('id, user_id, title, billing_status').eq('id', listingId).eq('user_id', userData.user.id).maybeSingle(),
     serviceClient
       .from('billing_transactions')
@@ -115,6 +122,219 @@ Deno.serve(async (request) => {
   const storedMetadata = transaction.metadata && typeof transaction.metadata === 'object'
     ? transaction.metadata as Record<string, unknown>
     : {}
+  if (paymentMethod === 'pix') {
+    if (!userData.user.email) {
+      return respond({ error: 'Sua conta precisa ter um e-mail válido para gerar o Pix.' }, 400)
+    }
+    const payerCpf = typeof profile?.cpf === 'string' ? profile.cpf.replace(/\D/g, '') : ''
+    if (payerCpf.length !== 11) {
+      return respond({ error: 'Complete seu CPF em Minha Conta antes de gerar o Pix.' }, 400)
+    }
+
+    const { data: attemptData, error: attemptError } = await serviceClient.rpc('prepare_individual_listing_pix_attempt', {
+      target_transaction_id: transaction.id,
+      target_listing_id: listingId,
+      requested_attempt_key: body.attemptKey,
+    })
+    if (attemptError) {
+      console.error('Falha ao preparar uma tentativa Pix:', attemptError)
+      return respond({ error: 'Não foi possível preparar o pagamento Pix. Tente novamente.' }, 500)
+    }
+    const attempt = Array.isArray(attemptData) ? attemptData[0] : attemptData
+    if (!attempt) return respond({ error: 'O servidor não retornou os dados da tentativa Pix.' }, 500)
+    if (attempt.already_paid) return respond({ status: 'paid', transaction_id: transaction.id })
+    if (!isValidUuid(attempt.attempt_key)) {
+      return respond({ error: 'A chave segura da tentativa Pix é inválida.' }, 500)
+    }
+    if (attempt.qr_code && attempt.qr_code_base64 && attempt.expires_at) {
+      return respond({
+        status: 'pending',
+        transaction_id: transaction.id,
+        payment_id: attempt.previous_payment_id,
+        qr_code: attempt.qr_code,
+        qr_code_base64: attempt.qr_code_base64,
+        expires_at: attempt.expires_at,
+      })
+    }
+
+    if (attempt.previous_payment_id) {
+      let previousPaymentResponse: Response
+      try {
+        previousPaymentResponse = await fetch(
+          `https://api.mercadopago.com/v1/payments/${encodeURIComponent(attempt.previous_payment_id)}`,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+        )
+      } catch (error) {
+        console.error('Falha ao consultar o Pix anterior:', error)
+        return respond({ error: 'Não foi possível verificar se o Pix anterior expirou. Tente novamente.' }, 502)
+      }
+      if (!previousPaymentResponse.ok) {
+        console.error('Mercado Pago recusou a consulta do Pix anterior:', previousPaymentResponse.status)
+        return respond({ error: 'Não foi possível verificar o Pix anterior antes de gerar outro.' }, 502)
+      }
+      const previousPayment = await previousPaymentResponse.json()
+      const expectedCollectorId = Deno.env.get('MERCADO_PAGO_COLLECTOR_ID')?.trim()
+      if (String(previousPayment.id) !== attempt.previous_payment_id
+        || previousPayment.external_reference !== transaction.id
+        || previousPayment.payment_method_id !== 'pix'
+        || previousPayment.currency_id !== 'BRL'
+        || Math.round(Number(previousPayment.transaction_amount) * 100) !== 490
+        || previousPayment.live_mode !== (mode === 'production')
+        || (expectedCollectorId && String(previousPayment.collector_id) !== expectedCollectorId)) {
+        console.error('Os dados do Pix anterior não correspondem à transação local.')
+        return respond({ error: 'O Pix anterior não corresponde a esta cobrança.' }, 409)
+      }
+      if (previousPayment.status === 'approved') {
+        const { error: confirmationError } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+          target_transaction_id: transaction.id,
+          external_payment_id: attempt.previous_payment_id,
+          selected_payment_method: 'pix',
+        })
+        if (confirmationError) {
+          console.error('Falha ao confirmar o Pix anterior aprovado:', confirmationError)
+          return respond({ error: 'O pagamento foi aprovado, mas não foi possível atualizar o anúncio.' }, 500)
+        }
+        return respond({ status: 'paid', transaction_id: transaction.id })
+      }
+
+      if (['pending', 'in_process'].includes(previousPayment.status)) {
+        const previousExpiration = new Date(previousPayment.date_of_expiration || attempt.expires_at || '').getTime()
+        if (!Number.isFinite(previousExpiration) || previousExpiration > Date.now()) {
+          return respond({ error: 'O Pix anterior ainda está válido. Aguarde o vencimento antes de gerar outro.' }, 409)
+        }
+
+        let cancellationResponse: Response
+        try {
+          cancellationResponse = await fetch(
+            `https://api.mercadopago.com/v1/payments/${encodeURIComponent(attempt.previous_payment_id)}`,
+            {
+              method: 'PUT',
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+                'X-Idempotency-Key': crypto.randomUUID(),
+              },
+              body: JSON.stringify({ status: 'cancelled' }),
+            },
+          )
+        } catch (error) {
+          console.error('Falha ao encerrar o Pix expirado:', error)
+          return respond({ error: 'Não foi possível encerrar o Pix expirado. Tente novamente.' }, 502)
+        }
+        if (!cancellationResponse.ok) {
+          console.error('Mercado Pago recusou o cancelamento do Pix expirado:', cancellationResponse.status)
+          return respond({ error: 'O Pix anterior ainda não foi encerrado pelo Mercado Pago. Aguarde e tente novamente.' }, 409)
+        }
+        const cancelledPayment = await cancellationResponse.json()
+        if (!['cancelled', 'canceled'].includes(cancelledPayment.status)) {
+          return respond({ error: 'O Pix anterior ainda não foi encerrado. Aguarde antes de gerar outro.' }, 409)
+        }
+      } else if (!['cancelled', 'canceled', 'rejected'].includes(previousPayment.status)) {
+        return respond({ error: 'O Pix anterior ainda está sendo processado. Aguarde a confirmação antes de gerar outro.' }, 409)
+      }
+    }
+
+    const expiresAt = new Date(Date.now() + pixExpirationMinutes * 60 * 1000)
+    let pixResponse: Response
+    try {
+      pixResponse = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': attempt.attempt_key,
+        },
+        body: JSON.stringify({
+          transaction_amount: transaction.amount_cents / 100,
+          description: transaction.transaction_type === 'individual_reactivation'
+            ? `Renovação do anúncio: ${listing.title}`
+            : `Publicação do anúncio: ${listing.title}`,
+          payment_method_id: 'pix',
+          payer: {
+            email: userData.user.email,
+            identification: { type: 'CPF', number: payerCpf },
+          },
+          external_reference: transaction.id,
+          notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
+          date_of_expiration: expiresAt.toISOString(),
+          metadata: { billing_transaction_id: transaction.id, listing_id: listing.id },
+        }),
+      })
+    } catch (error) {
+      console.error('Falha ao criar pagamento Pix:', error)
+      return respond({ error: 'Não foi possível gerar o Pix. Tente novamente.' }, 502)
+    }
+    const pixPayment = await pixResponse.json().catch(() => null)
+    if (!pixResponse.ok) {
+      console.error('Mercado Pago recusou a criação do Pix:', pixResponse.status, pixPayment?.message || '')
+      return respond({ error: 'O Mercado Pago não conseguiu gerar o Pix. Tente novamente.' }, 502)
+    }
+
+    const qrData = pixPayment?.point_of_interaction?.transaction_data
+    const qrCode = typeof qrData?.qr_code === 'string' ? qrData.qr_code.trim() : ''
+    const qrCodeBase64 = typeof qrData?.qr_code_base64 === 'string' ? qrData.qr_code_base64.trim() : ''
+    const parsedExpiration = new Date(pixPayment?.date_of_expiration || expiresAt)
+    if (!Number.isFinite(parsedExpiration.getTime()) || parsedExpiration <= new Date()) {
+      console.error('Mercado Pago retornou uma expiração Pix inválida.')
+      return respond({ error: 'O Mercado Pago retornou um prazo Pix inválido.' }, 502)
+    }
+    const paymentExpiresAt = parsedExpiration.toISOString()
+    if (!pixPayment
+      || !/^\d+$/.test(String(pixPayment.id))
+      || pixPayment.external_reference !== transaction.id
+      || pixPayment.payment_method_id !== 'pix'
+      || !['pending', 'approved'].includes(pixPayment.status)
+      || pixPayment.currency_id !== 'BRL'
+      || Math.round(Number(pixPayment.transaction_amount) * 100) !== transaction.amount_cents
+      || pixPayment.live_mode !== (mode === 'production')
+      || !qrCode
+      || !qrCodeBase64) {
+      console.error('Mercado Pago retornou dados Pix incompatíveis ou incompletos.')
+      return respond({ error: 'O Mercado Pago retornou dados Pix inválidos.' }, 502)
+    }
+
+    const expectedCollectorId = Deno.env.get('MERCADO_PAGO_COLLECTOR_ID')?.trim()
+    if (expectedCollectorId && String(pixPayment.collector_id) !== expectedCollectorId) {
+      console.error('Mercado Pago criou o Pix para outra conta recebedora.')
+      return respond({ error: 'O Pix foi criado para uma conta Mercado Pago inesperada.' }, 502)
+    }
+
+    const { error: recordPixError } = await serviceClient.rpc('record_individual_listing_pix_payment', {
+      target_transaction_id: transaction.id,
+      target_listing_id: listingId,
+      target_attempt_key: attempt.attempt_key,
+      external_payment_id: String(pixPayment.id),
+      pix_code: qrCode,
+      pix_code_base64: qrCodeBase64,
+      pix_expiration: paymentExpiresAt,
+    })
+    if (recordPixError) {
+      console.error('Falha ao registrar os dados do Pix:', recordPixError)
+      return respond({ error: 'O Pix foi iniciado, mas não foi possível registrar os dados. Tente novamente.' }, 500)
+    }
+
+    if (pixPayment.status === 'approved') {
+      const { error: confirmationError } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+        target_transaction_id: transaction.id,
+        external_payment_id: String(pixPayment.id),
+        selected_payment_method: 'pix',
+      })
+      if (confirmationError) {
+        console.error('Falha ao confirmar o Pix aprovado imediatamente:', confirmationError)
+        return respond({ error: 'O pagamento foi aprovado, mas não foi possível atualizar o anúncio.' }, 500)
+      }
+    }
+
+    return respond({
+      status: pixPayment.status,
+      transaction_id: transaction.id,
+      payment_id: String(pixPayment.id),
+      qr_code: qrCode,
+      qr_code_base64: qrCodeBase64,
+      expires_at: paymentExpiresAt,
+    })
+  }
+
   if (storedMetadata.checkout_configuration_version === checkoutConfigurationVersion
     && typeof storedMetadata.provider_preference_id === 'string') {
     if (storedMetadata.requested_payment_method !== paymentMethod) {

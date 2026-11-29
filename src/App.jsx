@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
-import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, CircleCheck, Clock3, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, QrCode, Ruler, Search, Settings2, Share2, Shield, Store, Tag, Trash2, User } from 'lucide-react'
+import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, CircleCheck, Clock3, Copy, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, QrCode, Ruler, Search, Settings2, Share2, Shield, Store, Tag, Trash2, User } from 'lucide-react'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/700.css'
 import '@fontsource/inter/800.css'
@@ -669,24 +669,113 @@ function MapListingOverlay({ listing, target, onClose }) {
   )
 }
 
-function IndividualListingPaymentDialog({ listing, onClose, onStartPayment }) {
+function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onCheckPayment, onPaymentApproved }) {
   const [paymentStartingMethod, setPaymentStartingMethod] = useState('')
   const [paymentError, setPaymentError] = useState('')
+  const [pixPayment, setPixPayment] = useState(null)
+  const [pixAttemptKey, setPixAttemptKey] = useState(() => crypto.randomUUID())
+  const [pixSecondsRemaining, setPixSecondsRemaining] = useState(0)
+  const [pixCopied, setPixCopied] = useState(false)
   const billingStatus = listing.billing_status
   const paymentConfirmed = billingStatus === 'pago'
   const releasedWithoutPayment = ['isento', 'cortesia_admin'].includes(billingStatus)
   const awaitingConfirmation = billingStatus === 'aguardando_confirmacao'
   const released = paymentConfirmed || releasedWithoutPayment
-  const activeStep = released ? 2 : awaitingConfirmation || paymentStartingMethod ? 1 : 0
+  const activeStep = released ? 2 : awaitingConfirmation || paymentStartingMethod || pixPayment ? 1 : 0
+  const pixExpired = Boolean(pixPayment && pixSecondsRemaining <= 0)
+  const pixCountdown = `${String(Math.floor(pixSecondsRemaining / 60)).padStart(2, '0')}:${String(pixSecondsRemaining % 60).padStart(2, '0')}`
   const statusMessage = paymentConfirmed
     ? 'Pagamento confirmado. O anúncio está liberado conforme o status atual do sistema.'
     : billingStatus === 'cortesia_admin'
       ? 'Este anúncio foi liberado pelo administrador sem cobrança.'
       : billingStatus === 'isento'
         ? 'Este anúncio está isento de cobrança.'
-        : awaitingConfirmation
-          ? 'Checkout iniciado. O sistema aguarda a confirmação segura do Mercado Pago.'
-          : 'A cobrança de R$ 4,90 está pendente. O anúncio permanece fora da vitrine até a confirmação.'
+        : pixPayment && pixExpired
+          ? 'O prazo deste Pix terminou. Gere um novo código para continuar.'
+          : pixPayment
+            ? 'Aguardando o pagamento. Esta janela vai atualizar o anúncio automaticamente após a confirmação.'
+            : awaitingConfirmation
+              ? 'Checkout iniciado. O sistema aguarda a confirmação segura do Mercado Pago.'
+              : 'A cobrança de R$ 4,90 está pendente. O anúncio permanece fora da vitrine até a confirmação.'
+
+  useEffect(() => {
+    if (!pixPayment?.expires_at) return undefined
+    const updateCountdown = () => {
+      const expiresAt = Date.parse(pixPayment.expires_at)
+      const secondsRemaining = Number.isFinite(expiresAt)
+        ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
+        : 0
+      setPixSecondsRemaining(secondsRemaining)
+    }
+    updateCountdown()
+    const intervalId = window.setInterval(updateCountdown, 1000)
+    return () => window.clearInterval(intervalId)
+  }, [pixPayment])
+
+  useEffect(() => {
+    if (!pixPayment?.transaction_id) return undefined
+    let active = true
+    let checking = false
+    const verifyPayment = async () => {
+      if (checking) return
+      checking = true
+      try {
+        const result = await onCheckPayment(pixPayment.transaction_id)
+        if (active && result?.status === 'pago') {
+          await onPaymentApproved(listing, result.listing)
+        }
+      } catch (error) {
+        console.error('Falha ao consultar o pagamento Pix:', error)
+        if (active) setPaymentError('Não foi possível consultar a confirmação agora. O modal continuará tentando.')
+      } finally {
+        checking = false
+      }
+    }
+    verifyPayment()
+    const intervalId = window.setInterval(verifyPayment, 3000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [listing, onCheckPayment, onPaymentApproved, pixPayment])
+
+  const requestPixPayment = async (newAttempt = false) => {
+    const attemptKey = newAttempt ? crypto.randomUUID() : pixAttemptKey
+    if (newAttempt) setPixAttemptKey(attemptKey)
+    setPaymentStartingMethod('pix')
+    setPaymentError('')
+    setPixCopied(false)
+    try {
+      const result = await onStartPayment(listing, 'pix', attemptKey)
+      if (result?.status === 'paid') {
+        await onPaymentApproved(listing, result.transaction_id)
+        return
+      }
+      if (!result?.qr_code || !result?.qr_code_base64 || !result?.expires_at || !result?.transaction_id) {
+        throw new Error('O Mercado Pago não retornou os dados necessários para exibir o Pix.')
+      }
+      const expiration = Date.parse(result.expires_at)
+      setPixSecondsRemaining(Number.isFinite(expiration)
+        ? Math.max(0, Math.ceil((expiration - Date.now()) / 1000))
+        : 0)
+      setPixPayment(result)
+    } catch (error) {
+      setPaymentError(error.message)
+    } finally {
+      setPaymentStartingMethod('')
+    }
+  }
+
+  const copyPixCode = async () => {
+    try {
+      await navigator.clipboard.writeText(pixPayment.qr_code)
+      setPixCopied(true)
+      setPaymentError('')
+    } catch (error) {
+      console.error('Falha ao copiar o código Pix:', error)
+      setPaymentError('Não foi possível copiar automaticamente. Selecione e copie o código Pix.')
+    }
+  }
 
   return (
     <div className="property-modal-backdrop listing-payment-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -700,7 +789,7 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment }) {
         </header>
 
         <div className={`listing-payment-status${released ? ' is-released' : ''}`} role="status">
-          <strong>{released ? 'Anúncio liberado' : awaitingConfirmation || paymentStartingMethod ? 'Processando pagamento' : 'Aguardando pagamento'}</strong>
+          <strong>{released ? 'Anúncio liberado' : pixPayment ? pixExpired ? 'Pix expirado' : 'Aguardando o pagamento...' : awaitingConfirmation || paymentStartingMethod ? 'Processando pagamento' : 'Aguardando pagamento'}</strong>
           <p>{statusMessage}</p>
         </div>
 
@@ -714,26 +803,41 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment }) {
         </ol>
 
         <div className="listing-payment-amount">
-          <span>Valor da renovação</span>
+          <span>Valor do pagamento</span>
           <strong>{releasedWithoutPayment ? 'R$ 0,00' : 'R$ 4,90'}</strong>
         </div>
 
-        {!released && (
+        {pixPayment && !pixExpired && !released && (
+          <div className="listing-pix-checkout">
+            <div className="listing-pix-timer" role="timer" aria-label={`Pix expira em ${pixCountdown}`}>
+              <Clock3 size={19} aria-hidden="true" />
+              <span>Este Pix expira em</span>
+              <strong>{pixCountdown}</strong>
+            </div>
+            <div className="listing-pix-qr-frame">
+              <img src={`data:image/png;base64,${pixPayment.qr_code_base64}`} alt="QR Code Pix para pagamento do anúncio" />
+            </div>
+            <p className="listing-pix-instructions">Escaneie o QR Code no aplicativo do seu banco ou copie o código Pix abaixo.</p>
+            <label className="listing-pix-code-label" htmlFor="listing-pix-copy-code">Pix Copia e Cola</label>
+            <div className="listing-pix-code-row">
+              <textarea id="listing-pix-copy-code" value={pixPayment.qr_code} readOnly rows={3} onFocus={(event) => event.target.select()} />
+              <button type="button" onClick={copyPixCode} aria-label="Copiar código Pix">
+                {pixCopied ? <Check size={19} aria-hidden="true" /> : <Copy size={19} aria-hidden="true" />}
+                {pixCopied ? 'Copiado' : 'Copiar'}
+              </button>
+            </div>
+            <p className="listing-pix-waiting" role="status"><span aria-hidden="true" />Aguardando o pagamento...</p>
+            <p className="listing-pix-instructions">Após pagar, confirmaremos automaticamente e atualizaremos seu anúncio. Não feche esta janela até aparecer a confirmação.</p>
+          </div>
+        )}
+
+        {!released && !pixPayment && (
           <>
             <h3 className="listing-payment-methods-title">Forma de pagamento</h3>
             <div className="listing-payment-methods">
-              <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={async () => {
-                setPaymentStartingMethod('pix')
-                setPaymentError('')
-                try {
-                  await onStartPayment(listing, 'pix')
-                } catch (error) {
-                  setPaymentError(error.message)
-                  setPaymentStartingMethod('')
-                }
-              }}>
+              <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={() => requestPixPayment()}>
                 <QrCode size={22} aria-hidden="true" />
-                <span><strong>{paymentStartingMethod === 'pix' ? 'Abrindo Pix…' : 'Pagar com Pix'}</strong><small>Checkout seguro Mercado Pago</small></span>
+                <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do Mora Fácil</small></span>
               </button>
               <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={async () => {
                 setPaymentStartingMethod('credit_card')
@@ -752,9 +856,21 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment }) {
             <p className="listing-payment-integration-note">
               A liberação só acontece após a confirmação segura do pagamento pelo servidor.
             </p>
-            {paymentError && <p className="listing-payment-error" role="alert">{paymentError}</p>}
           </>
         )}
+
+        {pixPayment && pixExpired && !released && (
+          <div className="listing-pix-expired">
+            <strong>O tempo para pagar este Pix acabou.</strong>
+            <p>O código expirado não pode ser usado. Gere um novo Pix para continuar.</p>
+            <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={() => requestPixPayment(true)}>
+              <QrCode size={19} aria-hidden="true" />
+              {paymentStartingMethod === 'pix' ? 'Gerando novo Pix…' : 'Gerar novo Pix'}
+            </button>
+          </div>
+        )}
+
+        {paymentError && <p className="listing-payment-error" role="alert">{paymentError}</p>}
 
         <div className="listing-payment-actions">
           <button type="button" onClick={onClose}>{released ? 'Fechar' : 'Entendi'}</button>
@@ -2782,13 +2898,16 @@ function App() {
     setListingPaymentDialog(listing)
   }
 
-  const startIndividualListingPayment = async (listing, paymentMethod) => {
+  const startIndividualListingPayment = async (listing, paymentMethod, attemptKey) => {
     if (!supabase || !authUser) throw new Error('Entre na sua conta antes de iniciar o pagamento.')
-    const { checkout_url: checkoutUrl, status, error } = await startIndividualListingCheckout(
+    const checkoutResult = await startIndividualListingCheckout(
       supabase,
       listing.id,
       paymentMethod,
+      attemptKey,
     )
+    if (paymentMethod === 'pix') return checkoutResult
+    const { checkout_url: checkoutUrl, status, error } = checkoutResult
     if (error) throw new Error(error)
     if (typeof checkoutUrl !== 'string') throw new Error('O servidor não retornou o endereço seguro do checkout.')
 
@@ -2811,6 +2930,64 @@ function App() {
     setPublishedListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
     window.location.assign(checkout.href)
   }
+
+  const checkIndividualListingPayment = useCallback(async (transactionId) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta para verificar o pagamento.')
+    const { data: transaction, error: transactionError } = await supabase
+      .from('billing_transactions')
+      .select('status, listing_id')
+      .eq('id', transactionId)
+      .eq('user_id', authUser.id)
+      .maybeSingle()
+    if (transactionError) throw transactionError
+    if (transaction?.status !== 'pago' || !transaction.listing_id) return transaction
+
+    const { data, error } = await supabase
+      .from('listings')
+      .select('*')
+      .eq('id', transaction.listing_id)
+      .eq('user_id', authUser.id)
+      .single()
+    if (error) throw error
+    const updatedListing = {
+      ...data,
+      coordinates: [data.latitude, data.longitude],
+      location: `${data.neighborhood}, ${data.city || 'Ipuã-SP'}`,
+      area: formatArea(data.area),
+      parking_spaces: Number(data.parking_spaces ?? data.garages) || 0,
+    }
+    const matchesListing = (item) => String(item.id) === String(data.id)
+    setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+    setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+    return { ...transaction, listing: updatedListing }
+  }, [authUser])
+
+  const closeAfterIndividualListingPayment = useCallback(async (listing, updatedListing) => {
+    let confirmedListing = typeof updatedListing === 'string'
+      ? (await checkIndividualListingPayment(updatedListing))?.listing
+      : updatedListing?.listing || updatedListing
+    if (!confirmedListing) {
+      const transaction = await supabase
+        .from('billing_transactions')
+        .select('id, status, listing_id')
+        .eq('user_id', authUser.id)
+        .eq('listing_id', listing.id)
+        .eq('status', 'pago')
+        .order('confirmed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (transaction.error) throw transaction.error
+      if (!transaction.data) return
+      const payment = await checkIndividualListingPayment(transaction.data.id)
+      confirmedListing = payment?.listing
+    }
+    setListingValidityMessage({
+      text: `Pagamento Pix confirmado${confirmedListing?.title ? ` para “${confirmedListing.title}”` : ''}.`,
+      error: false,
+      listingId: listing.id,
+    })
+    setListingPaymentDialog(null)
+  }, [authUser, checkIndividualListingPayment, setListingPaymentDialog])
 
   const saveFeaturedListing = async (event, listing, draft) => {
     event?.preventDefault()
@@ -6197,6 +6374,8 @@ function App() {
           listing={listingPaymentDialog}
           onClose={() => setListingPaymentDialog(null)}
           onStartPayment={startIndividualListingPayment}
+          onCheckPayment={checkIndividualListingPayment}
+          onPaymentApproved={closeAfterIndividualListingPayment}
         />,
         document.body,
       ) : null}
