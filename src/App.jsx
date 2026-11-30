@@ -1519,6 +1519,18 @@ function App() {
     navigateToPath(getAppBasePath())
   }
   const openMyArea = (section = 'overview') => navigateToPath(getAccountSectionPath(section))
+  const selectAccountPane = (pane) => {
+    const searchParams = new URLSearchParams(window.location.search)
+    if (pane === 'subscriptions') searchParams.set('secao', 'assinaturas')
+    else searchParams.delete('secao')
+    const query = searchParams.toString()
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+    )
+    setCurrentSearch(window.location.search)
+  }
   const closeAuthModal = () => {
     setAuthOpen(false)
     pendingFavoriteListingRef.current = null
@@ -3858,6 +3870,10 @@ function App() {
   const isStandardAccount = ['pessoa_fisica', 'corretor'].includes(accountUserType)
   const isCompanyAccount = accountUserType === 'imobiliaria'
   const isPublicProfessionalAccount = ['corretor', 'imobiliaria'].includes(accountUserType)
+  const accountPane = isPublicProfessionalAccount
+    && new URLSearchParams(currentSearch).get('secao') === 'assinaturas'
+    ? 'subscriptions'
+    : 'data'
   const visibleAccountSection = isStandardAccount
     && !['account', 'favorites'].includes(accountSection)
     && !(accountUserType === 'corretor' && accountSection === 'public-profile')
@@ -5651,7 +5667,29 @@ function App() {
                 )}
                 {visibleAccountSection === 'account' && (
                   <>
-                  {isPublicProfessionalAccount && (
+                  <div className="account-subsection-tabs" role="tablist" aria-label="Seções da conta">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={accountPane === 'data'}
+                      className={accountPane === 'data' ? 'active' : ''}
+                      onClick={() => selectAccountPane('data')}
+                    >
+                      Dados
+                    </button>
+                    {isPublicProfessionalAccount && (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={accountPane === 'subscriptions'}
+                        className={accountPane === 'subscriptions' ? 'active' : ''}
+                        onClick={() => selectAccountPane('subscriptions')}
+                      >
+                        Assinaturas e Planos
+                      </button>
+                    )}
+                  </div>
+                  {accountPane === 'subscriptions' && isPublicProfessionalAccount && (
                     <ProfessionalSubscriptionPanel
                       subscription={professionalSubscription}
                       plans={professionalPlans}
@@ -5664,6 +5702,8 @@ function App() {
                       onStartCheckout={startProfessionalPlanPayment}
                     />
                   )}
+                  {accountPane === 'data' && (
+                    <>
                   <section className="my-area-panel" aria-labelledby="my-area-account-title">
                     <div className="my-area-panel-heading">
                       <div><h2 id="my-area-account-title">Dados da conta</h2><p>Confira os dados cadastrados no seu perfil.</p></div>
@@ -5759,6 +5799,8 @@ function App() {
                       </div>
                     </form>
                   </section>
+                    </>
+                  )}
                   </>
                 )}
                 {visibleAccountSection === 'favorites' && (
