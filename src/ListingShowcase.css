@@ -826,9 +826,12 @@
 .listing-detail-sidebar { grid-column: 2; grid-row: 1; }
 
 @media (min-width: 981px) {
-  .listing-detail-price-share-group {
+  .listing-detail-sidebar {
     position: relative;
     top: -36px;
+  }
+
+  .listing-detail-price-share-group {
     display: flex;
     flex-direction: column;
     gap: 10px;
