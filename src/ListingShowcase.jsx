@@ -666,6 +666,14 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
         </div>
 
         <aside className="listing-detail-sidebar">
+          <button
+            type="button"
+            className="listing-detail-share-link"
+            onClick={() => { setShareFeedback(''); setShareOpen(true) }}
+          >
+            <Share2 size={17} strokeWidth={2} aria-hidden="true" />
+            Compartilhar imóvel
+          </button>
           <section className="listing-detail-price-card">
             <span className="listing-detail-eyebrow">Valor do imóvel</span>
             <strong className={`listing-detail-price purpose-price purpose-${purpose}`}>{price}</strong>
@@ -707,14 +715,6 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
               <li className="info-wide"><span aria-hidden="true"><CalendarDays size={17} strokeWidth={2} /></span><div><strong>{publishedDate}</strong><small>Publicado em</small></div></li>
             </ul>
           </section>
-          <button
-            type="button"
-            className="listing-detail-share-link"
-            onClick={() => { setShareFeedback(''); setShareOpen(true) }}
-          >
-            <Share2 size={17} strokeWidth={2} aria-hidden="true" />
-            Compartilhar imóvel
-          </button>
         </aside>
       </article>
 

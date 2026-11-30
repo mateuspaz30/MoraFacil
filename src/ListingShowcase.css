@@ -976,6 +976,7 @@
 .listing-detail-share-link {
   display: inline-flex;
   width: fit-content;
+  align-self: flex-end;
   align-items: center;
   gap: 7px;
   border: 0;
@@ -1102,6 +1103,8 @@
   .listing-share-action small { font-size: 0.62rem; }
   .listing-share-feedback { font-size: 0.7rem; }
   .listing-back-link { align-self: flex-start; margin: 0; }
+  .listing-back-link { min-height: 36px; gap: 6px; padding: 6px 9px; font-size: 0.76rem; }
+  .listing-back-link svg { width: 15px; height: 15px; }
   .listing-detail-layout { display: flex; flex-direction: column; gap: 8px; width: calc(100% - 28px); margin: 2px auto 30px; }
   .listing-detail-primary-column, .listing-detail-sidebar { display: contents; }
   .listing-detail-gallery { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 8px; width: 100%; aspect-ratio: auto; overflow: visible; border-radius: 12px; background: transparent; }
@@ -1119,6 +1122,7 @@
   .listing-detail-description { order: 4; width: 100%; padding: 15px; }
   .listing-detail-address-card { order: 5; width: 100%; padding: 12px; }
   .listing-detail-information-card { order: 6; width: 100%; padding: 15px; }
+  .listing-detail-share-link { order: 7; align-self: flex-start; }
   .listing-gallery-lightbox { grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 4px; padding: 64px 8px 48px; }
   .listing-gallery-lightbox > .listing-gallery-arrow { width: 32px; height: 32px; }
   .listing-gallery-lightbox-close { top: 12px; left: 12px; right: auto; min-height: 38px; font-size: 0.82rem; }
@@ -1176,7 +1180,11 @@
 
 @media (max-width: 760px) {
   .listing-back-link {
-    min-height: 44px;
-    padding: 9px 12px;
+    min-height: 36px;
+    gap: 6px;
+    padding: 6px 9px;
+    font-size: 0.76rem;
   }
+
+  .listing-back-link svg { width: 15px; height: 15px; }
 }
