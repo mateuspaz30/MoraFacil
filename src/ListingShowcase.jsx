@@ -575,17 +575,9 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     <main className="listing-detail-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className="listing-detail-header">
-        <nav className="listing-detail-breadcrumb" aria-label="Navegação estrutural">
-          <a href={import.meta.env.BASE_URL}>Início</a><span>›</span>
-          {origin
-            ? <><a href={originProfileUrl}>{origin.name}</a><span>›</span></>
-            : <><a href={`${import.meta.env.BASE_URL}#imoveis-disponiveis`}>Imóveis</a><span>›</span></>}
-          <span aria-current="page">{listing.title}</span>
-        </nav>
         <div className="listing-detail-titlebar">
           <div>
             <h1>{listing.title}</h1>
-            <div className="listing-detail-address-line"><LocationPinIcon /><span>{fullAddress}{neighborhood ? ` - ${neighborhood}` : ''}, {city}</span>{listing.cep && <small>CEP {listing.cep}</small>}</div>
           </div>
           <a className="listing-back-link portal-back-button" href={origin ? originProfileUrl : `${import.meta.env.BASE_URL}#imoveis-disponiveis`}>
             <ArrowLeft size={18} aria-hidden="true" /> Voltar
