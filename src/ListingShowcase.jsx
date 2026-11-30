@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, Heart, House, KeyRound, LandPlot, MapPin, Ruler, Store, Tag } from 'lucide-react'
+import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, Heart, House, KeyRound, LandPlot, MapPin, Ruler, Share2, Store, Tag } from 'lucide-react'
 import './ListingShowcase.css'
 import { getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel } from './listingPresentation.js'
 import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
@@ -363,6 +363,8 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     .slice(thumbnailStartIndex, thumbnailStartIndex + 4)
     .map((_, index) => thumbnailStartIndex + index)
   const description = listing.description || 'Descrição não informada.'
+  const showDescription = Boolean(listing.description?.trim())
+    && !/^\s*demonstração\s*:/i.test(listing.description)
   const purpose = getListingPurpose(listing)
   const purposeLabel = getListingPurposeLabel(listing)
   const price = formatPrice(listing.price, purpose)
@@ -576,15 +578,6 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className="listing-detail-header">
         <div className="listing-detail-header-actions">
-          <div className="listing-share-toolbar">
-            <button type="button" className="listing-share-trigger" onClick={() => { setShareFeedback(''); setShareOpen(true) }}>
-              <svg className="share-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 15V3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M8 7L12 3L16 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M7 10H5C3.9 10 3 10.9 3 12V18C3 19.1 3.9 20 5 20H19C20.1 20 21 19.1 21 18V12C21 10.9 20.1 10 19 10H17" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg> Compartilhar imóvel
-            </button>
-          </div>
           <a className="listing-back-link portal-back-button" href={origin ? originProfileUrl : `${import.meta.env.BASE_URL}#imoveis-disponiveis`}>
             <ArrowLeft size={18} aria-hidden="true" /> Voltar
           </a>
@@ -644,15 +637,17 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
           </section>
           {favoriteMessage && <p className="favorite-feedback listing-favorite-feedback" role="alert">{favoriteMessage}</p>}
 
-          <section className="listing-detail-description listing-detail-card">
-            <h2><svg className="section-title-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M14 2v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M8 13h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M8 17h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>Sobre este imóvel</h2>
-            <p>{description}</p>
-          </section>
+          {showDescription && (
+            <section className="listing-detail-description listing-detail-card">
+              <h2><svg className="section-title-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M14 2v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M8 13h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M8 17h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>Sobre este imóvel</h2>
+              <p>{description}</p>
+            </section>
+          )}
 
           <section className="listing-detail-address-card listing-detail-card">
             <div className="listing-detail-address-copy"><h2>Endereço</h2>
@@ -707,6 +702,14 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
               <li className="info-wide"><span aria-hidden="true"><CalendarDays size={17} strokeWidth={2} /></span><div><strong>{publishedDate}</strong><small>Publicado em</small></div></li>
             </ul>
           </section>
+          <button
+            type="button"
+            className="listing-detail-share-link"
+            onClick={() => { setShareFeedback(''); setShareOpen(true) }}
+          >
+            <Share2 size={17} strokeWidth={2} aria-hidden="true" />
+            Compartilhar imóvel
+          </button>
         </aside>
       </article>
 
