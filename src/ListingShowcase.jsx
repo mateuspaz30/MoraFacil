@@ -364,14 +364,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     .map((_, index) => thumbnailStartIndex + index)
   const rawDescription = String(listing.description || '').trim()
   const isDemoDescription = /^\s*demonstração\s*:/i.test(rawDescription)
-  const description = isDemoDescription
-    ? rawDescription
-      .replace(/^\s*demonstração\s*:\s*/i, '')
-      .replace(/\bfictíci[oa]s?\b/gi, '')
-      .replace(/\s+(?:imagens?|fotos?).*$/i, '')
-      .trim()
-      .replace(/^./, (character) => character.toLocaleUpperCase('pt-BR'))
-    : rawDescription || 'Descrição não informada.'
+  const description = isDemoDescription ? 'Descrição não informada.' : rawDescription || 'Descrição não informada.'
   const purpose = getListingPurpose(listing)
   const purposeLabel = getListingPurposeLabel(listing)
   const price = formatPrice(listing.price, purpose)
