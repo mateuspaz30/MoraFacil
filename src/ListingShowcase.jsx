@@ -709,9 +709,9 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
               <li><span aria-hidden="true">{purpose === 'aluguel' ? <KeyRound size={17} strokeWidth={2} /> : <Tag size={17} strokeWidth={2} />}</span><div><strong>{purposeLabel}</strong><small>Finalidade</small></div></li>
               <li><span aria-hidden="true"><PropertyTypeIcon size={17} strokeWidth={2} /></span><div><strong>{propertyTypeLabel}</strong><small>Tipo do imóvel</small></div></li>
               <li><span aria-hidden="true"><Ruler size={17} strokeWidth={2} /></span><div><strong>{area ? `${area} m²` : '—'}</strong><small>Área construída</small></div></li>
-              <li><span aria-hidden="true"><BedDouble size={17} strokeWidth={2} /></span><div><strong>{bedrooms} {bedrooms === 1 ? 'Quarto' : 'Quartos'}</strong><small>Dormitórios</small></div></li>
-              <li><span aria-hidden="true"><Bath size={17} strokeWidth={2} /></span><div><strong>{bathrooms} {bathrooms === 1 ? 'Banheiro' : 'Banheiros'}</strong><small>Banheiros</small></div></li>
-              <li><span aria-hidden="true"><Car size={17} strokeWidth={2} /></span><div><strong>{parking} {parking === 1 ? 'Vaga' : 'Vagas'}</strong><small>Garagem</small></div></li>
+              <li><span aria-hidden="true"><BedDouble size={17} strokeWidth={2} /></span><div><strong>{bedrooms}</strong><small>Quartos</small></div></li>
+              <li><span aria-hidden="true"><Bath size={17} strokeWidth={2} /></span><div><strong>{bathrooms}</strong><small>Banheiros</small></div></li>
+              <li><span aria-hidden="true"><Car size={17} strokeWidth={2} /></span><div><strong>{parking}</strong><small>Vagas</small></div></li>
               <li className="info-wide"><span aria-hidden="true"><CalendarDays size={17} strokeWidth={2} /></span><div><strong>{publishedDate}</strong><small>Publicado em</small></div></li>
             </ul>
           </section>
