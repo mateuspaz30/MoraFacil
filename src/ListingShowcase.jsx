@@ -575,17 +575,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     <main className="listing-detail-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className="listing-detail-header">
-        <div className="listing-detail-titlebar">
-          <div>
-            <h1>{listing.title}</h1>
-          </div>
-          <a className="listing-back-link portal-back-button" href={origin ? originProfileUrl : `${import.meta.env.BASE_URL}#imoveis-disponiveis`}>
-            <ArrowLeft size={18} aria-hidden="true" /> Voltar
-          </a>
-        </div>
-      </header>
-      <article className="listing-detail-layout">
-        <div className="listing-detail-primary-column">
+        <div className="listing-detail-header-actions">
           <div className="listing-share-toolbar">
             <button type="button" className="listing-share-trigger" onClick={() => { setShareFeedback(''); setShareOpen(true) }}>
               <svg className="share-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -595,6 +585,16 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
               </svg> Compartilhar imóvel
             </button>
           </div>
+          <a className="listing-back-link portal-back-button" href={origin ? originProfileUrl : `${import.meta.env.BASE_URL}#imoveis-disponiveis`}>
+            <ArrowLeft size={18} aria-hidden="true" /> Voltar
+          </a>
+        </div>
+        <div className="listing-detail-titlebar">
+          <h1>{listing.title}</h1>
+        </div>
+      </header>
+      <article className="listing-detail-layout">
+        <div className="listing-detail-primary-column">
           <section className={`listing-detail-gallery${galleryImages.length < 2 ? ' single-image' : ''}`} aria-label={`Fotos de ${listing.title}`}>
             <div className="listing-detail-gallery-main" onTouchStart={gallerySwipe.onTouchStart} onTouchEnd={gallerySwipe.onTouchEnd} onTouchCancel={gallerySwipe.onTouchCancel}>
               {image ? <img src={image} srcSet={getResponsiveImageSet(image)} sizes="(max-width: 760px) 100vw, 72vw" alt={`${listing.title}, foto ${activeImageIndex + 1}`} fetchPriority="high" /> : <ListingImagePlaceholder />}
