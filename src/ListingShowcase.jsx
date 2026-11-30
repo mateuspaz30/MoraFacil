@@ -362,9 +362,16 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
   const thumbnailIndices = galleryImages
     .slice(thumbnailStartIndex, thumbnailStartIndex + 4)
     .map((_, index) => thumbnailStartIndex + index)
-  const description = listing.description || 'Descrição não informada.'
-  const showDescription = Boolean(listing.description?.trim())
-    && !/^\s*demonstração\s*:/i.test(listing.description)
+  const rawDescription = String(listing.description || '').trim()
+  const isDemoDescription = /^\s*demonstração\s*:/i.test(rawDescription)
+  const description = isDemoDescription
+    ? rawDescription
+      .replace(/^\s*demonstração\s*:\s*/i, '')
+      .replace(/\bfictíci[oa]s?\b/gi, '')
+      .replace(/\s+(?:imagens?|fotos?).*$/i, '')
+      .trim()
+      .replace(/^./, (character) => character.toLocaleUpperCase('pt-BR'))
+    : rawDescription || 'Descrição não informada.'
   const purpose = getListingPurpose(listing)
   const purposeLabel = getListingPurposeLabel(listing)
   const price = formatPrice(listing.price, purpose)
@@ -637,8 +644,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
           </section>
           {favoriteMessage && <p className="favorite-feedback listing-favorite-feedback" role="alert">{favoriteMessage}</p>}
 
-          {showDescription && (
-            <section className="listing-detail-description listing-detail-card">
+          <section className="listing-detail-description listing-detail-card">
               <h2><svg className="section-title-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="M14 2v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -646,8 +652,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
                 <path d="M8 17h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>Sobre este imóvel</h2>
               <p>{description}</p>
-            </section>
-          )}
+          </section>
 
           <section className="listing-detail-address-card listing-detail-card">
             <div className="listing-detail-address-copy"><h2>Endereço</h2>
