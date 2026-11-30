@@ -1,11 +1,11 @@
-import { Camera } from 'lucide-react'
+import listingNoPhotoImage from './assets/listing-no-photo.png'
 
 export default function ListingImagePlaceholder({ className = '' }) {
   return (
-    <div className={`listing-image-placeholder${className ? ` ${className}` : ''}`} role="img" aria-label="Anúncio sem foto. Este imóvel ainda não possui fotos cadastradas.">
-      <Camera size={38} strokeWidth={1.8} aria-hidden="true" />
-      <strong>ANÚNCIO SEM FOTO</strong>
-      <span>Este imóvel ainda não possui fotos cadastradas.</span>
-    </div>
+    <img
+      className={`listing-image-placeholder${className ? ` ${className}` : ''}`}
+      src={listingNoPhotoImage}
+      alt="Anúncio sem foto. Imagens ainda não adicionadas."
+    />
   )
 }

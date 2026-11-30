@@ -3450,40 +3450,15 @@
 }
 
 .listing-image-placeholder {
-  display: flex;
+  display: block;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   overflow: hidden;
-  padding: 18px;
-  background: linear-gradient(145deg, #eef3f8, #dfe8f1);
-  color: #35516e;
-  text-align: center;
-}
-
-.listing-image-placeholder > svg {
-  flex: 0 0 auto;
-  color: #7189a1;
-}
-
-.listing-image-placeholder > strong {
-  color: #153b60;
-  font-size: 0.9rem;
-  font-weight: 800;
-  letter-spacing: 0.035em;
-}
-
-.listing-image-placeholder > span {
-  max-width: 300px;
-  color: #60758b;
-  font-size: 0.78rem;
-  line-height: 1.4;
+  object-fit: cover;
+  background: #eef3f8;
 }
 
 .hero-listing-card > .listing-image-placeholder {
@@ -3513,22 +3488,7 @@
 }
 
 .map-detail-image-wrap > .listing-image-placeholder {
-  gap: 3px;
-  padding: 6px;
-}
-
-.map-detail-image-wrap > .listing-image-placeholder > svg {
-  width: 22px;
-  height: 22px;
-}
-
-.map-detail-image-wrap > .listing-image-placeholder > strong {
-  font-size: 0.64rem;
-}
-
-.map-detail-image-wrap > .listing-image-placeholder > span {
-  font-size: 0.56rem;
-  line-height: 1.2;
+  object-fit: cover;
 }
 
 @media (min-width: 701px) {

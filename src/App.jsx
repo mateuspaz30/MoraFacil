@@ -2509,7 +2509,7 @@ function App() {
       motivo_reprovacao: editingListingId && isAdmin ? announcement.motivo_reprovacao || null : null,
       coordinates,
       address: announcement.address || `${announcement.street}, ${announcement.number}`,
-      image: announcement.image || sampleListings[0].image,
+      image: announcementPhotos[0]?.url || null,
       images: announcementPhotos.map((photo) => photo.url),
       owner: true,
     }
@@ -4981,7 +4981,7 @@ function App() {
                                   <tr key={item.id}>
                                     <td>
                                       <div className="company-dashboard-table-property">
-                                        {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span><House size={20} aria-hidden="true" /></span>}
+                                      {getListingImages(item)[0] ? <img src={getListingImages(item)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="company-dashboard-table-image-placeholder" />}
                                         <div><strong>{item.title}</strong><small>{item.location || getListingLocation(item)}</small></div>
                                       </div>
                                     </td>
@@ -5038,7 +5038,7 @@ function App() {
                               <p className="company-dashboard-empty">Aguardando métricas do período.</p>
                             ) : mostViewedListing ? (
                               <div className="company-dashboard-most-viewed-property">
-                                {mostViewedListing.image ? <img src={mostViewedListing.image} alt="" loading="lazy" /> : <span><House size={23} aria-hidden="true" /></span>}
+                                {getListingImages(mostViewedListing)[0] ? <img src={getListingImages(mostViewedListing)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="company-dashboard-most-viewed-image-placeholder" />}
                                 <div><strong>{mostViewedListing.title}</strong><small>{mostViewedListing.location || getListingLocation(mostViewedListing)}</small><b>{new Intl.NumberFormat('pt-BR').format(Number(mostViewedListing.visualizacoes) || 0)} visualizações</b></div>
                               </div>
                             ) : <p className="company-dashboard-empty">Cadastre um imóvel para ver os destaques.</p>}
@@ -5107,7 +5107,7 @@ function App() {
                                     <tr key={item.id}>
                                       <td>
                                         <div className="my-area-table-property">
-                                          {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="my-area-table-image-placeholder" aria-hidden="true"><Home size={28} strokeWidth={2.2} /></span>}
+                                          {getListingImages(item)[0] ? <img src={getListingImages(item)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="my-area-table-image-placeholder" />}
                                           <div><strong>{item.title}</strong><small>{item.location || getListingLocation(item)} · {getListingPurposeLabel(item)}</small></div>
                                         </div>
                                       </td>
@@ -5200,7 +5200,7 @@ function App() {
                                 <tr key={item.id}>
                                   <td>
                                     <div className="company-statistics-property">
-                                      {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span aria-hidden="true"><House size={22} /></span>}
+                                      {getListingImages(item)[0] ? <img src={getListingImages(item)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="company-statistics-image-placeholder" />}
                                       <div><strong>{item.title}</strong><small>{item.location || getListingLocation(item)}</small></div>
                                     </div>
                                   </td>

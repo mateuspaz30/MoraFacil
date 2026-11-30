@@ -25,7 +25,8 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { getListingPurpose, getListingPropertyType, isIndividualListingExpired } from './listingPresentation.js'
+import { getListingImages, getListingPurpose, getListingPropertyType, isIndividualListingExpired } from './listingPresentation.js'
+import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
 import { BILLING_STATUS_LABELS } from './billing/billingService.js'
 import StandardListingGallery from './StandardListingGallery.jsx'
 
@@ -540,7 +541,7 @@ export default function AdminPanel({
           <div className="admin-featured-list">
             {featured.map((listing, index) => (
               <article className="admin-featured-row" key={listing.id}>
-                {listing.image ? <img src={listing.image} alt="" loading="lazy" /> : <span className="my-area-table-image-placeholder"><Building2 size={24} /></span>}
+                {getListingImages(listing)[0] ? <img src={getListingImages(listing)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="my-area-table-image-placeholder" />}
                 <div><strong>{listing.title}</strong><span>{listing.neighborhood} · Ordem {listing.ordem_destaque}</span></div>
                 <div className="admin-featured-row-actions">
                   <button type="button" aria-label={`Subir ${listing.title}`} disabled={index === 0} onClick={() => onMoveFeatured(listing, featured[index - 1])}><ArrowUp size={17} /></button>

@@ -6,6 +6,7 @@ import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
 import ListingPhotoCount from './ListingPhotoCount.jsx'
 import useSwipeNavigation from './useSwipeNavigation.js'
 import WhatsAppIcon from './WhatsAppIcon.jsx'
+import listingNoPhotoImage from './assets/listing-no-photo.png'
 
 export const PORTAL_CITY = 'Ipuã-SP'
 
@@ -531,7 +532,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     canonicalLink.element.href = url
     ogTitle.element.content = title
     ogDescription.element.content = description
-    ogImage.element.content = listing.image || galleryImages[0] || ''
+    ogImage.element.content = listing.image || galleryImages[0] || listingNoPhotoImage
 
     return () => {
       document.title = previousTitle
@@ -734,7 +735,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
             <article className="listing-share-summary">
               {listing.image || galleryImages[0]
                 ? <img src={listing.image || galleryImages[0]} alt={listing.title} />
-                : <div className="listing-share-image-empty">Foto não disponível</div>}
+                : <ListingImagePlaceholder className="listing-share-image-empty" />}
               <div className="listing-share-summary-content">
                 <span className={`listing-share-purpose purpose-${purpose}`}>{purposeLabel.toLocaleUpperCase('pt-BR')}</span>
                 <h3>{listing.title}</h3>
