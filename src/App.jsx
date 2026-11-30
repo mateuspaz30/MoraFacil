@@ -5793,16 +5793,6 @@ function App() {
               </p>
             ))}
             {(!isStandardAccount || (isAdmin && ['review', 'neighborhoods'].includes(accountFilter))) && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
-            {(!isStandardAccount || (isAdmin && ['review', 'neighborhoods'].includes(accountFilter))) && <div className="account-dashboard-toolbar">
-              <div className="account-filter-tabs" role="tablist" aria-label="Filtrar imóveis">
-                <button type="button" className={accountFilter === 'all' ? 'active' : ''} onClick={() => setAccountFilter('all')}>Todos os status ({userListings.length})</button>
-                <button type="button" className={accountFilter === 'published' ? 'active' : ''} onClick={() => setAccountFilter('published')}>Aprovados ({activeListings.length})</button>
-                <button type="button" className={accountFilter === 'pending' ? 'active' : ''} onClick={() => setAccountFilter('pending')}>Em análise ({pendingListings.length})</button>
-                <button type="button" className={accountFilter === 'paused' ? 'active' : ''} onClick={() => setAccountFilter('paused')}>Pausados ({pausedListings.length})</button>
-                <button type="button" className={accountFilter === 'rejected' ? 'active' : ''} onClick={() => setAccountFilter('rejected')}>Reprovados ({rejectedListings.length})</button>
-                <button type="button" className={accountFilter === 'completed' ? 'active' : ''} onClick={() => setAccountFilter('completed')}>Concluídos ({completedListings.length})</button>
-              </div>
-            </div>}
             {(isStandardAccount || isCompanyAccount) && !(isAdmin && ['review', 'neighborhoods'].includes(accountFilter)) ? (
               <div className={`standard-account-dashboard${accountFilter === 'manage' ? ' admin-manage-all' : ''}`}>
                 <div className="standard-account-content">
