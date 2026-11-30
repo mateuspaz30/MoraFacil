@@ -14344,3 +14344,24 @@ dl.my-area-profile-grid > div {
 .my-area-home-link.portal-back-button svg {
   flex: 0 0 18px;
 }
+
+.listing-detail-route-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 45vh;
+  align-content: center;
+  padding: 32px 20px;
+  color: #173a60;
+  text-align: center;
+}
+
+.listing-detail-route-state h1,
+.listing-detail-route-state p {
+  margin: 0;
+}
+
+.listing-detail-route-state a {
+  color: #078c59;
+  font-weight: 700;
+}

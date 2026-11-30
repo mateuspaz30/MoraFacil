@@ -1272,6 +1272,7 @@ const sortListingsByOrder = (items, order) => [...items].sort((first, second) =>
 
 function App() {
   const [selectedListing, setSelectedListing] = useState(null)
+  const [directRouteListing, setDirectRouteListing] = useState({ key: '', status: 'idle', listing: null, error: '' })
   const [selectedMapListing, setSelectedMapListing] = useState(null)
   const [mapFullscreenOpen, setMapFullscreenOpen] = useState(false)
   const [announcementMapFullscreenOpen, setAnnouncementMapFullscreenOpen] = useState(false)
@@ -1403,6 +1404,10 @@ function App() {
   const [accountSection, setAccountSection] = useState(() => getAccountSectionFromPath(window.location.pathname) || 'overview')
   const [recentListingsExpanded, setRecentListingsExpanded] = useState(false)
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
+  const [currentSearch, setCurrentSearch] = useState(window.location.search)
+  const routeSlug = getListingSlugFromPath()
+  const routeListingId = new URLSearchParams(currentSearch).get('id')
+  const routeDetailKey = routeSlug && routeListingId ? `${routeSlug}:${routeListingId}` : ''
   const paymentReturnParams = new URLSearchParams(window.location.search)
   const paymentReturnTransactionId = paymentReturnParams.get('transacao') || paymentReturnParams.get('external_reference') || ''
   const isPaymentReturnRoute = paymentReturnParams.get('pagamento') === 'retorno'
@@ -1474,6 +1479,7 @@ function App() {
   useEffect(() => {
     const updateCurrentPath = () => {
       setCurrentPath(window.location.pathname)
+      setCurrentSearch(window.location.search)
       setCompanySortOrder('recent')
       setCompanyPublicEditMode(new URLSearchParams(window.location.search).get('edit') === '1')
       setCompanyPublicPreviewMode(new URLSearchParams(window.location.search).get('preview') === '1')
@@ -1495,6 +1501,7 @@ function App() {
     previousInternalPathRef.current = window.location.pathname
     window.history.pushState(nextHistoryState, '', path)
     setCurrentPath(window.location.pathname)
+    setCurrentSearch(window.location.search)
     setCompanySortOrder('recent')
     const searchParams = new URLSearchParams(window.location.search)
     setCompanyPublicEditMode(searchParams.get('edit') === '1')
@@ -2007,6 +2014,59 @@ function App() {
     loadUserListings()
     return () => { active = false }
   }, [authUser, isAdmin])
+
+  useEffect(() => {
+    if (!routeDetailKey || !routeListingId || !supabase) {
+      setDirectRouteListing({ key: routeDetailKey, status: 'idle', listing: null, error: '' })
+      return undefined
+    }
+
+    let active = true
+    setDirectRouteListing({ key: routeDetailKey, status: 'loading', listing: null, error: '' })
+
+    const loadDirectRouteListing = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('listings')
+          .select('*')
+          .eq('id', routeListingId)
+          .maybeSingle()
+
+        if (error) throw error
+        if (!active) return
+        if (!data) {
+          setDirectRouteListing({ key: routeDetailKey, status: 'not-found', listing: null, error: '' })
+          return
+        }
+
+        setDirectRouteListing({
+          key: routeDetailKey,
+          status: 'loaded',
+          listing: {
+            ...data,
+            coordinates: [data.latitude, data.longitude],
+            location: `${data.neighborhood}, ${data.city || 'Ipuã-SP'}`,
+            area: formatArea(data.area),
+            parking_spaces: Number(data.parking_spaces ?? data.garages) || 0,
+          },
+          error: '',
+        })
+      } catch (error) {
+        console.error('Falha ao carregar o imóvel solicitado pelo link:', error)
+        if (active) {
+          setDirectRouteListing({
+            key: routeDetailKey,
+            status: 'error',
+            listing: null,
+            error: error.message || 'Falha inesperada na consulta.',
+          })
+        }
+      }
+    }
+
+    loadDirectRouteListing()
+    return () => { active = false }
+  }, [routeDetailKey, routeListingId])
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search)
@@ -4227,10 +4287,8 @@ function App() {
     return Array.isArray(data) ? data[0] || null : data || null
   }, [])
 
-  const routeSlug = getListingSlugFromPath()
   if (routeSlug) {
     const detailSearchParams = new URLSearchParams(window.location.search)
-    const routeListingId = detailSearchParams.get('id')
     const originType = detailSearchParams.get('origem')
     const originSlug = ['imobiliaria', 'profissional'].includes(originType)
       ? detailSearchParams.get('slug') || ''
@@ -4248,9 +4306,13 @@ function App() {
         tab: ['showcase', 'about', 'contacts'].includes(originTab) ? originTab : 'showcase',
       }
       : null
-    const routeListing = routeListingId
-      ? listings.find((item) => String(item.id) === routeListingId && getListingSlug(item) === routeSlug)
-      : listings.find((item) => getListingSlug(item) === routeSlug)
+    const loadedDirectRoute = directRouteListing.key === routeDetailKey
+      && directRouteListing.status === 'loaded'
+      ? directRouteListing.listing
+      : null
+    const routeListing = loadedDirectRoute || (routeListingId
+      ? listings.find((item) => String(item.id) === routeListingId)
+      : listings.find((item) => getListingSlug(item) === routeSlug))
     if (routeListing) return (
       <ListingDetailPage
         listing={routeListing}
@@ -4263,6 +4325,40 @@ function App() {
         favoriteMessage={favoriteMessage}
         onToggleFavorite={handleToggleFavorite}
       />
+    )
+
+    if (routeListingId && supabase) {
+      if (directRouteListing.key !== routeDetailKey
+        || directRouteListing.status === 'loading'
+        || directRouteListing.status === 'idle') {
+        return <main className="listing-detail-route-state" role="status">Carregando anúncio…</main>
+      }
+      if (directRouteListing.status === 'error') {
+        return (
+          <main className="listing-detail-route-state" role="alert">
+            <h1>Não foi possível carregar este anúncio</h1>
+            <p>{directRouteListing.error}</p>
+            <a href={getAppBasePath()}>Voltar aos imóveis</a>
+          </main>
+        )
+      }
+      if (directRouteListing.status === 'not-found') {
+        return (
+          <main className="listing-detail-route-state" role="status">
+            <h1>Este anúncio não está disponível</h1>
+            <p>O imóvel pode ter sido removido ou não estar acessível publicamente.</p>
+            <a href={getAppBasePath()}>Voltar aos imóveis</a>
+          </main>
+        )
+      }
+    }
+
+    return (
+      <main className="listing-detail-route-state" role="status">
+        <h1>Este anúncio não está disponível</h1>
+        <p>Confira o link ou volte à lista de imóveis.</p>
+        <a href={getAppBasePath()}>Voltar aos imóveis</a>
+      </main>
     )
   }
 
