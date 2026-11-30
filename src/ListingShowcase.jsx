@@ -663,6 +663,9 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressQuery)}`} target="_blank" rel="noreferrer">Abrir no Google Maps ↗</a>
             </div>
           </section>
+        </div>
+
+        <aside className="listing-detail-sidebar">
           <button
             type="button"
             className="listing-detail-share-link"
@@ -676,9 +679,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
             <strong className={`listing-detail-price purpose-price purpose-${purpose}`}>{price}</strong>
             <span className={`listing-detail-price-purpose purpose-${purpose}`}>{purposeLabel}</span>
           </section>
-        </div>
 
-        <aside className="listing-detail-sidebar">
           <section className="listing-detail-advertiser-card">
             <h2>Anunciado por</h2>
             <div className="listing-detail-advertiser">
