@@ -1321,6 +1321,7 @@ function App() {
   const [announcementCategory, setAnnouncementCategory] = useState('Casa')
   const [announcementSuccess, setAnnouncementSuccess] = useState(false)
   const [announcementBillingNotice, setAnnouncementBillingNotice] = useState('')
+  const [announcementSuccessPayment, setAnnouncementSuccessPayment] = useState(null)
   const [editingListingId, setEditingListingId] = useState(null)
   const [authUser, setAuthUser] = useState(null)
   const [authSessionReady, setAuthSessionReady] = useState(() => !supabase)
@@ -2283,6 +2284,7 @@ function App() {
     setAnnouncementError('')
     setAnnouncementSuccess(false)
     setAnnouncementBillingNotice('')
+    setAnnouncementSuccessPayment(null)
     setAnnouncementCategory(listing?.property_category === 'apartamento' ? 'Apartamento' : listing?.property_category === 'chacara' ? 'Chácara' : listing?.property_category === 'terreno' || listing?.type === 'terreno' ? 'Terreno' : listing?.property_category === 'ponto_comercial' || listing?.type === 'ponto_comercial' ? 'Ponto Comercial' : 'Casa')
     setAnnouncementCoordinates(listing?.coordinates || cityCoordinates[listing?.city] || mapCenter)
     setAnnouncementMapFocus(null)
@@ -2562,10 +2564,35 @@ function App() {
         return
       }
       if (!editingListingId && savedListing.billing_status === 'pendente_pagamento') {
-        setAnnouncementBillingNotice('Este anúncio adicional exige pagamento de R$ 4,90. Ele permanecerá fora da vitrine até a confirmação. O pagamento online ainda não está disponível.')
+        const { data: billingTransaction, error: billingTransactionError } = await supabase
+          .from('billing_transactions')
+          .select('amount_cents')
+          .eq('listing_id', savedListing.id)
+          .eq('user_id', authUser.id)
+          .eq('transaction_type', 'individual_listing')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (billingTransactionError) {
+          console.error('Falha ao carregar o valor da cobrança do novo anúncio:', billingTransactionError)
+        }
+        const configuredAmountCents = Number(billingTransaction?.amount_cents)
+        setAnnouncementSuccessPayment({
+          listing: {
+            ...(normalizedListings.find((item) => String(item.id) === String(savedListing.id)) || listing),
+            id: savedListing.id,
+            billing_status: savedListing.billing_status,
+          },
+          amountCents: Number.isSafeInteger(configuredAmountCents) && configuredAmountCents > 0
+            ? configuredAmountCents
+            : 490,
+        })
+        setAnnouncementBillingNotice('')
       } else if (!editingListingId && userProfile?.tipo_usuario === 'pessoa_fisica') {
+        setAnnouncementSuccessPayment(null)
         setAnnouncementBillingNotice('Seu primeiro anúncio é gratuito e será publicado após a análise administrativa.')
       } else {
+        setAnnouncementSuccessPayment(null)
         setAnnouncementBillingNotice('')
       }
       const { data } = await supabase.from('listings').select('*').order('created_at', { ascending: false })
@@ -6513,27 +6540,56 @@ function App() {
 
       {announcementSuccess && (
         <div className="property-modal-backdrop announcement-success-backdrop" role="presentation">
-          <section className="announcement-success-dialog" role="dialog" aria-modal="true" aria-labelledby="announcement-success-title">
-            <span className="announcement-success-icon" aria-hidden="true">✓</span>
-            <h2 id="announcement-success-title">🎉 Anúncio enviado com sucesso!</h2>
-            <p>Seu imóvel foi recebido e agora passará por uma análise antes da publicação.</p>
-            {announcementBillingNotice && <p className="announcement-billing-notice" role="status">{announcementBillingNotice}</p>}
-            <p>Você poderá acompanhar o andamento em <strong>Meus Imóveis</strong>.</p>
-            <div className="announcement-success-status"><span aria-hidden="true">●</span><div><small>Status atual</small><strong>Em análise</strong></div></div>
-            <div className="announcement-success-actions">
-              <button type="button" className="submit-form-btn" onClick={() => {
-                setAnnouncementSuccess(false)
-                if (authUser) {
-                  setAccountFilter('all')
-                  openMyArea('listings')
-                } else {
-                  setAuthMode('login')
-                  setAuthOpen(true)
-                }
-              }}>Ir para Meus Imóveis</button>
-              <button type="button" className="cancel-form-btn portal-back-button" onClick={() => setAnnouncementSuccess(false)}><ArrowLeft size={18} aria-hidden="true" />Voltar</button>
-            </div>
-          </section>
+          {announcementSuccessPayment ? (
+            <section className="announcement-success-dialog announcement-payment-success-dialog" role="dialog" aria-modal="true" aria-labelledby="announcement-success-title">
+              <span className="announcement-success-icon" aria-hidden="true">✓</span>
+              <h2 id="announcement-success-title">Imóvel cadastrado!</h2>
+              <p>Seu anúncio foi salvo e agora o próximo passo é concluir o pagamento antes da análise e publicação na vitrine.</p>
+              <div className="announcement-payment-summary">
+                <strong>Anúncio adicional: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(announcementSuccessPayment.amountCents / 100)}</strong>
+                <span><i aria-hidden="true" />Etapa atual: Aguardando pagamento</span>
+              </div>
+              <div className="announcement-success-actions">
+                <button type="button" className="announcement-payment-primary" onClick={() => {
+                  setAnnouncementSuccess(false)
+                  setListingPaymentDialog(announcementSuccessPayment.listing)
+                }}>Gerar pagamento (Pix/Cartão)</button>
+                <button type="button" className="cancel-form-btn announcement-payment-secondary" onClick={() => {
+                  setAnnouncementSuccess(false)
+                  if (authUser) {
+                    setAccountFilter('all')
+                    openMyArea('listings')
+                  } else {
+                    setAuthMode('login')
+                    setAuthOpen(true)
+                  }
+                }}>Ir para Meus Imóveis</button>
+                <button type="button" className="cancel-form-btn portal-back-button announcement-payment-secondary" onClick={() => setAnnouncementSuccess(false)}><ArrowLeft size={18} aria-hidden="true" />Voltar</button>
+              </div>
+            </section>
+          ) : (
+            <section className="announcement-success-dialog" role="dialog" aria-modal="true" aria-labelledby="announcement-success-title">
+              <span className="announcement-success-icon" aria-hidden="true">✓</span>
+              <h2 id="announcement-success-title">🎉 Anúncio enviado com sucesso!</h2>
+              <p>Seu imóvel foi recebido e agora passará por uma análise antes da publicação.</p>
+              {announcementBillingNotice && <p className="announcement-billing-notice" role="status">{announcementBillingNotice}</p>}
+              <p>Você poderá acompanhar o andamento em <strong>Meus Imóveis</strong>.</p>
+              <div className="announcement-success-status"><span aria-hidden="true">●</span><div><small>Status atual</small><strong>Em análise</strong></div></div>
+              <div className="announcement-success-actions">
+                <button type="button" className="submit-form-btn" onClick={() => {
+                  setAnnouncementSuccess(false)
+                  if (authUser) {
+                    setAccountFilter('all')
+                    openMyArea('listings')
+                  } else {
+                    setAuthMode('login')
+                    setAuthOpen(true)
+                  }
+                }}>Ir para Meus Imóveis</button>
+                <button type="button" className="cancel-form-btn portal-back-button" onClick={() => setAnnouncementSuccess(false)}><ArrowLeft size={18} aria-hidden="true" />Voltar</button>
+              </div>
+            </section>
+          )}
         </div>
       )}
 

@@ -3813,8 +3813,25 @@
 .announcement-success-status strong { font-size: 0.82rem; }
 .announcement-success-actions { display: grid; gap: 9px; }
 .announcement-success-actions .cancel-form-btn { background: #fff; }
+.announcement-payment-success-dialog { width: min(680px, 100%); padding: 32px; }
+.announcement-payment-success-dialog .announcement-success-icon { width: 58px; height: 58px; margin-bottom: 16px; }
+.announcement-payment-success-dialog h2 { margin-bottom: 12px; font-size: 1.55rem; }
+.announcement-payment-success-dialog > p { max-width: 560px; margin: 0 auto; font-size: 0.96rem; }
+.announcement-payment-summary { display: grid; gap: 12px; margin: 24px 0; padding: 18px 20px; border: 1px solid #f0dda0; border-radius: 12px; background: #fff9e7; color: #10244a; text-align: left; }
+.announcement-payment-summary > strong { font-size: 1.04rem; }
+.announcement-payment-summary > span { display: flex; align-items: center; gap: 9px; color: #715b1a; font-size: 0.88rem; }
+.announcement-payment-summary i { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; background: #e4b522; }
+.announcement-payment-primary,
+.announcement-payment-secondary { display: flex; min-height: 48px; width: 100%; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: 700; }
+.announcement-payment-primary { background: #078c59; color: #fff; }
+.announcement-payment-primary:hover { background: #06764c; }
+.announcement-payment-secondary { border-color: #dce5ec; color: #33465b; }
+.announcement-payment-secondary:hover { background: #f7f9fb; }
+.announcement-payment-success-dialog .announcement-success-actions { gap: 10px; }
 
 @media (max-width: 700px) {
+  .announcement-payment-success-dialog { padding: 24px 18px; }
+
   .neighborhood-manager-item {
     align-items: flex-start;
     flex-direction: column;
