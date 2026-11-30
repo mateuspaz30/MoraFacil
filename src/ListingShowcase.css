@@ -825,6 +825,16 @@
 .listing-detail-primary-column { grid-column: 1; grid-row: 1; }
 .listing-detail-sidebar { grid-column: 2; grid-row: 1; }
 
+@media (min-width: 981px) {
+  .listing-detail-price-share-group {
+    position: relative;
+    top: -36px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
 .listing-detail-gallery {
   position: relative;
   display: grid;
@@ -1123,6 +1133,7 @@
   .listing-detail-address-card { order: 5; width: 100%; padding: 12px; }
   .listing-detail-information-card { order: 6; width: 100%; padding: 15px; }
   .listing-detail-share-link { order: 7; align-self: flex-start; }
+  .listing-detail-price-share-group { display: contents; }
   .listing-gallery-lightbox { grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 4px; padding: 64px 8px 48px; }
   .listing-gallery-lightbox > .listing-gallery-arrow { width: 32px; height: 32px; }
   .listing-gallery-lightbox-close { top: 12px; left: 12px; right: auto; min-height: 38px; font-size: 0.82rem; }
