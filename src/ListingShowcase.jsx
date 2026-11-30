@@ -737,10 +737,10 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
                 <p className="listing-share-location"><LocationPinIcon />{getListingLocation(listing)}</p>
                 <strong className={`listing-share-price purpose-price purpose-${purpose}`}>{price}</strong>
                 <div className="listing-share-features" aria-label="Características do imóvel">
-                  <span><i aria-hidden="true">🛏</i>{bedrooms}</span>
-                  <span><i aria-hidden="true">🚿</i>{bathrooms}</span>
-                  <span><i aria-hidden="true">🚗</i>{parking}</span>
-                  <span><i aria-hidden="true">📐</i>{area} m²</span>
+                  <span><BedDouble size={17} strokeWidth={2} aria-hidden="true" />{bedrooms}</span>
+                  <span><Bath size={17} strokeWidth={2} aria-hidden="true" />{bathrooms}</span>
+                  <span><Car size={17} strokeWidth={2} aria-hidden="true" />{parking}</span>
+                  <span><Ruler size={17} strokeWidth={2} aria-hidden="true" />{area} m²</span>
                 </div>
               </div>
             </article>
