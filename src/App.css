@@ -10922,7 +10922,8 @@ dl.my-area-profile-grid > div {
   font-weight: 700;
 }
 
-.admin-billing-plan-card input,
+.admin-billing-plan-card input:not([type="checkbox"]),
+.admin-billing-plan-card select,
 .admin-user-plan-control select {
   box-sizing: border-box;
   width: 100%;
@@ -10933,6 +10934,19 @@ dl.my-area-profile-grid > div {
   background: #fff;
   color: #173a60;
   font: inherit;
+}
+
+.admin-billing-plan-active {
+  display: flex !important;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.admin-billing-plan-active input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: #078c59;
 }
 
 .admin-billing-plan-card button,
@@ -10949,6 +10963,12 @@ dl.my-area-profile-grid > div {
   cursor: pointer;
 }
 
+.admin-user-plan-control button.secondary {
+  border-color: #cad7e4;
+  background: #fff;
+  color: #173a60;
+}
+
 .admin-billing-plan-card button:disabled,
 .admin-user-plan-control button:disabled {
   cursor: not-allowed;
@@ -10957,6 +10977,166 @@ dl.my-area-profile-grid > div {
 
 .admin-billing-note {
   margin: 0;
+  line-height: 1.5;
+}
+
+.professional-subscription-panel { margin-bottom: 20px; }
+
+.professional-subscription-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.professional-subscription-overview > div,
+.professional-subscription-usage > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border: 1px solid #e1e9f1;
+  border-radius: 11px;
+  padding: 12px;
+  background: #f8fafc;
+}
+
+.professional-subscription-overview small {
+  color: #71849a;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.professional-subscription-overview strong,
+.professional-subscription-usage strong {
+  color: #12345a;
+  overflow-wrap: anywhere;
+}
+
+.professional-subscription-usage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.professional-subscription-usage > div {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.professional-subscription-usage span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #58728d;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.professional-subscription-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8a5700;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.professional-subscription-plan-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.professional-subscription-plan-list > h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #12345a;
+  font-size: 1.05rem;
+}
+
+.professional-subscription-plan {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #dfe7ef;
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.professional-subscription-plan h4 {
+  margin: 0 0 7px;
+  color: #0a2742;
+  font-size: 1rem;
+}
+
+.professional-subscription-plan-code {
+  color: #71849a;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.professional-subscription-plan > div > strong {
+  color: #078c59;
+  font-size: 1.25rem;
+}
+
+.professional-subscription-plan > div > strong small {
+  color: #71849a;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.professional-subscription-suggested-price {
+  margin: 4px 0 0;
+  color: #71849a;
+  font-size: 0.8rem;
+}
+
+.professional-subscription-plan ul {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 0;
+  color: #58728d;
+  font-size: 0.84rem;
+  list-style: none;
+}
+
+.professional-subscription-plan li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.professional-subscription-plan li svg { color: #078c59; }
+
+.professional-subscription-plan button {
+  min-height: 40px;
+  border: 1px solid #078c59;
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: #078c59;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+
+.professional-subscription-plan button:disabled {
+  border-color: #cad7e4;
+  background: #edf2f7;
+  color: #71849a;
+  cursor: not-allowed;
+}
+
+.professional-subscription-note {
+  margin: 14px 0 0;
+  color: #71849a;
+  font-size: 0.8rem;
   line-height: 1.5;
 }
 

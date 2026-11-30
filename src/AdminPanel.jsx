@@ -47,6 +47,7 @@ const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
 const subscriptionStatusLabel = (subscription) => {
   if (!subscription) return 'Sem plano ativo'
   if (subscription.status === 'active' && subscription.payment_status === 'isento') return 'Ativo sem cobrança'
+  if (subscription.status === 'active' && subscription.payment_status === 'cortesia_admin') return 'Ativo como cortesia/teste'
   return ({
     inactive: 'Inativo',
     pending_payment: 'Pendente de pagamento',
@@ -54,8 +55,15 @@ const subscriptionStatusLabel = (subscription) => {
     active: 'Ativo',
     past_due: 'Pagamento atrasado',
     cancelled: 'Cancelado',
+    suspended: 'Suspenso',
   })[subscription.status] || 'Status desconhecido'
 }
+
+const planKindLabel = (planKind) => ({
+  paid: 'Plano pago',
+  trial: 'Teste',
+  courtesy: 'Cortesia',
+})[planKind] || 'Tipo não definido'
 
 const statusKey = (listing, validityNow = Date.now()) => {
   const status = String(listing.status || '').trim().toLocaleLowerCase('pt-BR')
@@ -305,6 +313,7 @@ export default function AdminPanel({
   billingMessage,
   billingSavingId,
   onAssignPlan,
+  onSuspendPlan,
   onSaveBillingPlan,
   onToggleAdmin,
   usersActionId,
@@ -574,17 +583,27 @@ export default function AdminPanel({
                   <td>{['corretor', 'imobiliaria'].includes(user.userType) ? (() => {
                     const subscription = subscriptionsByUser.get(user.id)
                     const eligiblePlans = billingPlans.filter((plan) => plan.account_type === user.userType && plan.active)
-                    const selectedPlanId = selectedPlanByUser[user.id] ?? subscription?.plan_id ?? ''
+                    const selectedPlanId = selectedPlanByUser[user.id] ?? subscription?.pending_plan_id ?? subscription?.plan_id ?? ''
+                    const selectedPlan = eligiblePlans.find((plan) => plan.id === selectedPlanId)
                     return (
                       <div className="admin-user-plan-control">
                         <select aria-label={`Plano de ${user.name || user.email}`} value={selectedPlanId} onChange={(event) => setSelectedPlanByUser((current) => ({ ...current, [user.id]: event.target.value }))} disabled={billingLoading || billingSavingId === user.id}>
                           <option value="">Selecione um plano</option>
-                          {eligiblePlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} · até {plan.active_listing_limit} anúncios</option>)}
+                          {eligiblePlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.plan_code || plan.id} · {plan.name} · {planKindLabel(plan.plan_kind)} · até {plan.active_listing_limit} anúncios</option>)}
                         </select>
                         <small>{subscriptionStatusLabel(subscription)}</small>
-                        <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId)}>
-                          {billingSavingId === user.id ? 'Salvando…' : 'Atribuir e ativar'}
+                        {subscription?.pending_plan_id && <small>Pagamento pendente para: {billingPlans.find((plan) => plan.id === subscription.pending_plan_id)?.name || 'plano selecionado'}</small>}
+                        {subscription?.current_period_ends_at && <small>Vencimento: {formatDate(subscription.current_period_ends_at)}</small>}
+                        <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId, selectedPlan?.plan_kind !== 'paid')}>
+                          {billingSavingId === user.id
+                            ? 'Salvando…'
+                            : selectedPlan?.plan_kind === 'paid'
+                              ? 'Atribuir aguardando pagamento'
+                              : 'Ativar teste/cortesia'}
                         </button>
+                        {subscription && subscription.status !== 'suspended' && <button className="secondary" type="button" disabled={billingLoading || billingSavingId === user.id} onClick={() => onSuspendPlan(user.id)}>
+                          {billingSavingId === user.id ? 'Salvando…' : 'Suspender plano'}
+                        </button>}
                       </div>
                     )
                   })() : '—'}</td>
@@ -599,24 +618,40 @@ export default function AdminPanel({
 
       {section === 'billing' && (
         <section className="admin-section-content">
-          <header className="admin-section-heading"><div><h2>Planos e cobrança</h2><p>Configure limites de referência e acompanhe os planos ativados manualmente, sem cobrança externa.</p></div></header>
+          <header className="admin-section-heading"><div><h2>Planos e cobrança</h2><p>Configure os planos, limites e validade; acompanhe atribuições, pagamentos e suspensões.</p></div></header>
           {billingError && <p className="my-area-feedback error" role="alert">{billingError}</p>}
           {billingMessage && <p className="my-area-feedback" role="status">{billingMessage}</p>}
           {billingLoading ? <p className="account-empty" role="status">Carregando planos e assinaturas…</p> : (
             <div className="admin-billing-plan-list">
               {billingPlans.map((plan) => {
                 const draft = billingPlanDrafts[plan.id] || {
-                  limit: String(plan.active_listing_limit),
-                  price: plan.monthly_price_cents == null ? '' : (plan.monthly_price_cents / 100).toFixed(2),
+                  name: plan.name,
+                  planKind: plan.plan_kind || 'paid',
+                  activeListingLimit: String(plan.active_listing_limit),
+                  featuredListingLimit: String(plan.featured_listing_limit ?? 0),
+                  validityDays: String(plan.validity_days ?? 30),
+                  monthlyPrice: plan.monthly_price_cents == null ? '' : (plan.monthly_price_cents / 100).toFixed(2),
+                  suggestedMonthlyPrice: plan.suggested_monthly_price_cents == null ? '' : (plan.suggested_monthly_price_cents / 100).toFixed(2),
+                  verifiedBadge: Boolean(plan.verified_badge),
+                  active: plan.active,
                 }
                 return (
                   <form className="admin-billing-plan-card" key={plan.id} onSubmit={(event) => {
                     event.preventDefault()
-                    onSaveBillingPlan(plan.id, draft.limit, draft.price)
+                    onSaveBillingPlan(plan.id, draft)
                   }}>
-                    <div><h3>{plan.name}</h3><span>{plan.account_type === 'imobiliaria' ? 'Imobiliária' : 'Corretor'}</span></div>
-                    <label>Limite de anúncios ativos<input type="number" min="1" step="1" value={draft.limit} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, limit: event.target.value } }))} required /></label>
-                    <label>Mensalidade de referência (R$)<input type="number" min="0" step="0.01" value={draft.price} placeholder="A definir" onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, price: event.target.value } }))} /></label>
+                    <div><h3>{plan.name}</h3><span>{plan.plan_code || plan.id} · {plan.account_type === 'imobiliaria' ? 'Imobiliária' : 'Corretor'} · {planKindLabel(plan.plan_kind)}</span></div>
+                    <label>Nome do plano<input type="text" maxLength="80" value={draft.name} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, name: event.target.value } }))} required /></label>
+                    <label>Categoria<select value={draft.planKind} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, planKind: event.target.value } }))}>
+                      <option value="paid">Pago</option><option value="trial">Teste</option><option value="courtesy">Cortesia</option>
+                    </select></label>
+                    <label>Limite de anúncios ativos<input type="number" min="1" step="1" value={draft.activeListingLimit} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, activeListingLimit: event.target.value } }))} required /></label>
+                    <label>Limite de destaques<input type="number" min="0" step="1" value={draft.featuredListingLimit} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, featuredListingLimit: event.target.value } }))} required /></label>
+                    <label>Validade (dias)<input type="number" min="1" step="1" value={draft.validityDays} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, validityDays: event.target.value } }))} required /></label>
+                    <label>Preço lançamento/fundador (R$)<input type="number" min="0" step="0.01" value={draft.monthlyPrice} placeholder="A definir" onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, monthlyPrice: event.target.value } }))} /></label>
+                    <label>Mensalidade sugerida (R$)<input type="number" min="0" step="0.01" value={draft.suggestedMonthlyPrice} placeholder="A definir" onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, suggestedMonthlyPrice: event.target.value } }))} /></label>
+                    <label className="admin-billing-plan-active"><input type="checkbox" checked={draft.verifiedBadge} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, verifiedBadge: event.target.checked } }))} />Selo verificado incluído</label>
+                    <label className="admin-billing-plan-active"><input type="checkbox" checked={draft.active} onChange={(event) => setBillingPlanDrafts((current) => ({ ...current, [plan.id]: { ...draft, active: event.target.checked } }))} />Plano disponível</label>
                     <button type="submit" disabled={billingSavingId === plan.id}>{billingSavingId === plan.id ? 'Salvando…' : 'Salvar plano'}</button>
                   </form>
                 )
@@ -624,7 +659,7 @@ export default function AdminPanel({
               {!billingPlans.length && <p className="account-empty">Nenhum plano de referência foi configurado.</p>}
             </div>
           )}
-          <p className="admin-billing-note">Os planos são atribuídos e ativados por um administrador sem cobrança nesta etapa. O estado de pagamento é controlado no servidor; a integração com Pix, cartão e webhook ainda não está ativa.</p>
+          <p className="admin-billing-note">O preço de lançamento/fundador é o valor cobrado no checkout; a mensalidade sugerida é uma referência. Planos pagos são ativados após confirmação do Mercado Pago. Planos de teste/cortesia podem ser liberados pelo administrador; vencimento ou excesso pausa anúncios sem excluir dados.</p>
         </section>
       )}
 

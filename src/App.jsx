@@ -10,11 +10,12 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, loadAdminBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, updateProfessionalPlan } from './billing/billingService.js'
+import { assignProfessionalPlan, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
 import AdminPanel from './AdminPanel.jsx'
 import CompanyProfileImageCropDialog from './CompanyProfileImageCropDialog.jsx'
 import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
 import ListingPhotoCount from './ListingPhotoCount.jsx'
+import ProfessionalSubscriptionPanel from './ProfessionalSubscriptionPanel.jsx'
 import StandardListingGallery from './StandardListingGallery.jsx'
 import useSwipeNavigation from './useSwipeNavigation.js'
 import WhatsAppIcon from './WhatsAppIcon.jsx'
@@ -1300,6 +1301,12 @@ function App() {
   const [adminBillingError, setAdminBillingError] = useState('')
   const [adminBillingMessage, setAdminBillingMessage] = useState('')
   const [adminBillingSavingId, setAdminBillingSavingId] = useState(null)
+  const [professionalSubscription, setProfessionalSubscription] = useState(null)
+  const [professionalPlans, setProfessionalPlans] = useState([])
+  const [professionalBillingLoading, setProfessionalBillingLoading] = useState(false)
+  const [professionalBillingError, setProfessionalBillingError] = useState('')
+  const [professionalBillingMessage, setProfessionalBillingMessage] = useState('')
+  const [professionalBillingSavingPlanId, setProfessionalBillingSavingPlanId] = useState(null)
   const [adminPaymentReconcilingId, setAdminPaymentReconcilingId] = useState(null)
   const [paymentReturnNotice, setPaymentReturnNotice] = useState(null)
   const [featuredListings, setFeaturedListings] = useState([])
@@ -1914,7 +1921,7 @@ function App() {
         setAdminBillingSubscriptions(subscriptions)
       } catch (error) {
         console.error('Falha ao carregar planos e assinaturas:', error)
-        if (active) setAdminBillingError(`Não foi possível carregar os dados de cobrança. Execute supabase/migrations/20261204_billing_foundation.sql no Supabase. ${error.message}`)
+        if (active) setAdminBillingError(`Não foi possível carregar os dados de cobrança. Execute as migrations de cobrança, incluindo supabase/migrations/20261211_professional_subscription_management.sql, no Supabase. ${error.message}`)
       } finally {
         if (active) setAdminBillingLoading(false)
       }
@@ -1923,6 +1930,38 @@ function App() {
     loadBilling()
     return () => { active = false }
   }, [authUser, isAdmin, accountSection])
+
+  useEffect(() => {
+    const profileType = userProfile?.user_id === authUser?.id
+      ? userProfile.tipo_usuario
+      : authUser?.user_metadata?.tipo_usuario
+    if (!supabase || !authUser || !['corretor', 'imobiliaria'].includes(profileType) || accountSection !== 'account') {
+      setProfessionalBillingLoading(false)
+      return undefined
+    }
+
+    let active = true
+    const loadProfessionalBilling = async () => {
+      setProfessionalBillingLoading(true)
+      setProfessionalBillingError('')
+      try {
+        const { subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType)
+        if (!active) return
+        setProfessionalSubscription(subscription)
+        setProfessionalPlans(plans)
+      } catch (error) {
+        console.error('Falha ao carregar assinatura profissional:', error)
+        if (active) {
+          setProfessionalBillingError(`Não foi possível carregar assinatura e planos. Execute supabase/migrations/20261211_professional_subscription_management.sql no Supabase. ${error.message}`)
+        }
+      } finally {
+        if (active) setProfessionalBillingLoading(false)
+      }
+    }
+
+    loadProfessionalBilling()
+    return () => { active = false }
+  }, [authUser, userProfile, accountSection])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -3529,18 +3568,20 @@ function App() {
     }
   }
 
-  const assignAdminProfessionalPlan = async (userId, planId) => {
+  const assignAdminProfessionalPlan = async (userId, planId, activateWithoutCharge = true) => {
     if (!supabase || !isAdmin || !planId) return
     setAdminBillingSavingId(userId)
     setAdminBillingError('')
     setAdminBillingMessage('')
     try {
-      const subscription = await assignProfessionalPlan(supabase, userId, planId)
+      const subscription = await assignProfessionalPlan(supabase, userId, planId, activateWithoutCharge)
       setAdminBillingSubscriptions((current) => [
         ...current.filter((item) => item.user_id !== userId),
         subscription,
       ])
-      setAdminBillingMessage('Plano atribuído e ativado sem cobrança.')
+      setAdminBillingMessage(activateWithoutCharge
+        ? 'Plano teste/cortesia atribuído e ativado.'
+        : 'Plano atribuído. A ativação depende da confirmação do pagamento.')
     } catch (error) {
       console.error('Falha ao atribuir plano profissional:', error)
       setAdminBillingError(`Não foi possível atribuir o plano. ${error.message}`)
@@ -3549,13 +3590,41 @@ function App() {
     }
   }
 
-  const saveAdminProfessionalPlan = async (planId, limitValue, priceValue) => {
+  const suspendAdminProfessionalPlan = async (userId) => {
     if (!supabase || !isAdmin) return
-    const activeListingLimit = Number(limitValue)
-    const monthlyPrice = priceValue.trim() === '' ? null : Number(priceValue)
-    if (!Number.isInteger(activeListingLimit) || activeListingLimit < 1
-      || (monthlyPrice !== null && (!Number.isFinite(monthlyPrice) || monthlyPrice < 0))) {
-      setAdminBillingError('Informe um limite inteiro positivo e um valor mensal válido.')
+    setAdminBillingSavingId(userId)
+    setAdminBillingError('')
+    setAdminBillingMessage('')
+    try {
+      const subscription = await suspendProfessionalPlan(supabase, userId)
+      setAdminBillingSubscriptions((current) => [
+        ...current.filter((item) => item.user_id !== userId),
+        subscription,
+      ])
+      setAdminBillingMessage('Assinatura suspensa. Os anúncios foram pausados sem excluir os registros.')
+    } catch (error) {
+      console.error('Falha ao suspender plano profissional:', error)
+      setAdminBillingError(`Não foi possível suspender a assinatura. ${error.message}`)
+    } finally {
+      setAdminBillingSavingId(null)
+    }
+  }
+
+  const saveAdminProfessionalPlan = async (planId, draft) => {
+    if (!supabase || !isAdmin) return
+    const activeListingLimit = Number(draft.activeListingLimit)
+    const featuredListingLimit = Number(draft.featuredListingLimit)
+    const validityDays = Number(draft.validityDays)
+    const monthlyPrice = draft.monthlyPrice.trim() === '' ? null : Number(draft.monthlyPrice)
+    const suggestedMonthlyPrice = draft.suggestedMonthlyPrice.trim() === '' ? null : Number(draft.suggestedMonthlyPrice)
+    if (!draft.name.trim()
+      || !['paid', 'trial', 'courtesy'].includes(draft.planKind)
+      || !Number.isInteger(activeListingLimit) || activeListingLimit < 1
+      || !Number.isInteger(featuredListingLimit) || featuredListingLimit < 0
+      || !Number.isInteger(validityDays) || validityDays < 1
+      || (monthlyPrice !== null && (!Number.isFinite(monthlyPrice) || monthlyPrice < 0))
+      || (suggestedMonthlyPrice !== null && (!Number.isFinite(suggestedMonthlyPrice) || suggestedMonthlyPrice < 0))) {
+      setAdminBillingError('Confira nome, tipo, limites, validade e valores do plano.')
       return
     }
 
@@ -3565,9 +3634,18 @@ function App() {
     try {
       const updatedPlan = await updateProfessionalPlan(
         supabase,
-        planId,
-        activeListingLimit,
-        monthlyPrice === null ? null : Math.round(monthlyPrice * 100),
+        {
+          id: planId,
+          name: draft.name.trim(),
+          plan_kind: draft.planKind,
+          active_listing_limit: activeListingLimit,
+          featured_listing_limit: featuredListingLimit,
+          validity_days: validityDays,
+          monthly_price_cents: monthlyPrice === null ? null : Math.round(monthlyPrice * 100),
+          suggested_monthly_price_cents: suggestedMonthlyPrice === null ? null : Math.round(suggestedMonthlyPrice * 100),
+          verified_badge: draft.verifiedBadge,
+          active: draft.active,
+        },
       )
       setAdminBillingPlans((current) => current.map((plan) => plan.id === planId ? updatedPlan : plan))
       setAdminBillingMessage(`O plano “${updatedPlan.name}” foi atualizado.`)
@@ -3576,6 +3654,32 @@ function App() {
       setAdminBillingError(`Não foi possível salvar o plano. ${error.message}`)
     } finally {
       setAdminBillingSavingId(null)
+    }
+  }
+
+  const startProfessionalPlanPayment = async (plan) => {
+    if (!supabase || !authUser) {
+      setProfessionalBillingError('Entre na sua conta para iniciar o pagamento do plano.')
+      return
+    }
+    setProfessionalBillingSavingPlanId(plan.id)
+    setProfessionalBillingError('')
+    setProfessionalBillingMessage('')
+    try {
+      const checkout = await startProfessionalSubscriptionCheckout(supabase, plan.id)
+      const checkoutUrl = new URL(checkout?.checkout_url || '')
+      if (checkoutUrl.protocol !== 'https:'
+        || !(checkoutUrl.hostname === 'mercadopago.com.br'
+          || checkoutUrl.hostname.endsWith('.mercadopago.com.br')
+          || checkoutUrl.hostname === 'mercadopago.com'
+          || checkoutUrl.hostname.endsWith('.mercadopago.com'))) {
+        throw new Error('O servidor retornou uma URL de pagamento inválida.')
+      }
+      window.location.assign(checkoutUrl.href)
+    } catch (error) {
+      console.error('Falha ao iniciar pagamento da assinatura profissional:', error)
+      setProfessionalBillingError(`Não foi possível iniciar o pagamento. ${error.message}`)
+      setProfessionalBillingSavingPlanId(null)
     }
   }
 
@@ -5403,6 +5507,7 @@ function App() {
                     billingMessage={adminBillingMessage}
                     billingSavingId={adminBillingSavingId}
                     onAssignPlan={assignAdminProfessionalPlan}
+                    onSuspendPlan={suspendAdminProfessionalPlan}
                     onSaveBillingPlan={saveAdminProfessionalPlan}
                     onToggleAdmin={toggleAdminPermission}
                     usersActionId={adminUserActionId}
@@ -5450,6 +5555,19 @@ function App() {
                 )}
                 {visibleAccountSection === 'account' && (
                   <>
+                  {isPublicProfessionalAccount && (
+                    <ProfessionalSubscriptionPanel
+                      subscription={professionalSubscription}
+                      plans={professionalPlans}
+                      listings={userListings}
+                      loading={professionalBillingLoading}
+                      error={professionalBillingError}
+                      message={professionalBillingMessage}
+                      savingPlanId={professionalBillingSavingPlanId}
+                      now={listingValidityNow}
+                      onStartCheckout={startProfessionalPlanPayment}
+                    />
+                  )}
                   <section className="my-area-panel" aria-labelledby="my-area-account-title">
                     <div className="my-area-panel-heading">
                       <div><h2 id="my-area-account-title">Dados da conta</h2><p>Confira os dados cadastrados no seu perfil.</p></div>

@@ -136,13 +136,11 @@ Deno.serve(async (request) => {
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payment.external_reference)
     || typeof payment.live_mode !== 'boolean'
     || payment.live_mode !== expectedLiveMode
-    || payment.currency_id !== 'BRL'
-    || Math.round(Number(payment.transaction_amount) * 100) !== 490) {
+    || payment.currency_id !== 'BRL') {
     console.warn('Notificação Mercado Pago ignorada: dados do pagamento não correspondem à cobrança.', {
       expectedLiveMode,
       actualLiveMode: payment.live_mode,
       currencyMatches: payment.currency_id === 'BRL',
-      amountMatches: Number(payment.transaction_amount) === 4.9,
       hasExternalReference: typeof payment.external_reference === 'string',
     })
     return jsonResponse({ received: true })
@@ -153,24 +151,37 @@ Deno.serve(async (request) => {
   })
   const { data: transaction, error: transactionError } = await serviceClient
     .from('billing_transactions')
-    .select('id, amount_cents, currency, status, payment_method, metadata, transaction_type')
+    .select('id, user_id, plan_id, amount_cents, currency, status, payment_method, metadata, transaction_type')
     .eq('id', payment.external_reference)
     .maybeSingle()
   if (transactionError) {
     console.error('Falha ao localizar a transação do webhook:', transactionError)
     return jsonResponse({ error: 'Não foi possível localizar a cobrança.' }, 500)
   }
+  const metadata = transaction?.metadata && typeof transaction.metadata === 'object'
+    ? transaction.metadata as Record<string, unknown>
+    : {}
+  const founderPriceCents = metadata.founder_price_cents
+  const founderPriceSnapshotValid = transaction?.transaction_type !== 'subscription'
+    || metadata.pricing_basis !== 'launch_founder'
+    || (Number.isSafeInteger(founderPriceCents) && founderPriceCents === transaction.amount_cents)
+  const expectedAmountCents = transaction?.transaction_type === 'subscription'
+    ? transaction.amount_cents
+    : ['individual_listing', 'individual_reactivation'].includes(transaction?.transaction_type || '')
+      ? 490
+      : null
   if (!transaction
-    || transaction.amount_cents !== 490
+    || expectedAmountCents === null
+    || !founderPriceSnapshotValid
+    || transaction.amount_cents !== expectedAmountCents
+    || Math.round(Number(payment.transaction_amount) * 100) !== expectedAmountCents
     || transaction.currency !== 'BRL'
-    || !['individual_listing', 'individual_reactivation'].includes(transaction.transaction_type)) {
+    || transaction.status === 'cancelado'
+    || transaction.status === 'falhou') {
     console.warn('Notificação Mercado Pago ignorada: transação local ausente ou incompatível.')
     return jsonResponse({ received: true })
   }
 
-  const metadata = transaction.metadata && typeof transaction.metadata === 'object'
-    ? transaction.metadata as Record<string, unknown>
-    : {}
   const paymentPreferenceId = payment.preference_id == null
     ? ''
     : String(payment.preference_id).trim()
@@ -183,9 +194,11 @@ Deno.serve(async (request) => {
     ? 'pix'
     : payment.payment_type_id === 'credit_card'
       ? 'credit_card'
-      : null
+      : transaction.transaction_type === 'subscription' && payment.payment_type_id
+        ? 'other'
+        : null
   const expectedPaymentMethod = transaction.payment_method || metadata.requested_payment_method
-  if (!actualPaymentMethod || expectedPaymentMethod !== actualPaymentMethod) {
+  if (!actualPaymentMethod || (expectedPaymentMethod && expectedPaymentMethod !== actualPaymentMethod)) {
     console.warn('Notificação Mercado Pago ignorada: meio de pagamento não corresponde à cobrança local.', {
       providerPaymentMethod: payment.payment_method_id,
       providerPaymentType: payment.payment_type_id,
@@ -210,7 +223,7 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: 'Não foi possível registrar a confirmação do pagamento.' }, 500)
   }
 
-  console.info('Cobrança individual confirmada pelo webhook.', {
+  console.info('Cobrança confirmada pelo webhook.', {
     transactionType: transaction.transaction_type,
     paymentMethod: actualPaymentMethod,
   })
