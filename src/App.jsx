@@ -1939,7 +1939,7 @@ function App() {
   }, [authUser, isAdmin, accountSection])
 
   useEffect(() => {
-    const profileType = userProfile?.user_id === authUser?.id
+    const profileType = userProfile && userProfile.user_id === authUser?.id
       ? userProfile.tipo_usuario
       : authUser?.user_metadata?.tipo_usuario
     if (!supabase || !authUser || !['corretor', 'imobiliaria'].includes(profileType) || accountSection !== 'account') {
