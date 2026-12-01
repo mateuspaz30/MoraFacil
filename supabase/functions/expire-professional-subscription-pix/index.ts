@@ -19,6 +19,48 @@ const isValidPaymentForTransaction = (
   && (!expectedCollectorId || String(payment.collector_id) === expectedCollectorId)
 )
 
+const isValidSubscriptionPayment = (
+  payment: Record<string, unknown>,
+  transaction: { id: string; amount_cents: number },
+  preferenceId: string,
+  mode: string,
+  expectedCollectorId: string,
+) => (
+  /^\d+$/.test(String(payment.id))
+  && payment.external_reference === transaction.id
+  && String(payment.preference_id) === preferenceId
+  && payment.currency_id === 'BRL'
+  && Math.round(Number(payment.transaction_amount) * 100) === transaction.amount_cents
+  && payment.live_mode === (mode === 'production')
+  && (!expectedCollectorId || String(payment.collector_id) === expectedCollectorId)
+)
+
+const isExpiredPreference = (
+  preference: Record<string, unknown>,
+  preferenceId: string,
+  transaction: { id: string; amount_cents: number },
+  expectedCollectorId: string,
+) => {
+  const expirationDate = Date.parse(String(preference.expiration_date_to || ''))
+  const metadata = preference.metadata && typeof preference.metadata === 'object'
+    ? preference.metadata as Record<string, unknown>
+    : {}
+  const items = Array.isArray(preference.items) ? preference.items : []
+  return String(preference.id) === preferenceId
+    && preference.external_reference === transaction.id
+    && metadata.billing_transaction_id === transaction.id
+    && preference.expires === true
+    && Number.isFinite(expirationDate)
+    && expirationDate <= Date.now()
+    && (!expectedCollectorId || String(preference.collector_id) === expectedCollectorId)
+    && items.some((item: Record<string, unknown>) => (
+      item.id === transaction.id
+      && item.currency_id === 'BRL'
+      && item.quantity === 1
+      && Math.round(Number(item.unit_price) * 100) === transaction.amount_cents
+    ))
+}
+
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
 
@@ -43,6 +85,221 @@ Deno.serve(async (request) => {
     return Response.json({ error: 'Não foi possível validar a chamada.' }, { status: 500 })
   }
   if (authorized !== true) return Response.json({ error: 'Não autorizado.' }, { status: 401 })
+
+  const requestBody = await request.json().catch(() => ({})) as Record<string, unknown>
+  if (requestBody.action === 'reconcile_legacy_checkout') {
+    const transactionId = typeof requestBody.target_transaction_id === 'string'
+      ? requestBody.target_transaction_id
+      : ''
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(transactionId)) {
+      return Response.json({ error: 'Identificador de transação inválido.' }, { status: 400 })
+    }
+
+    const { data: transaction, error: transactionError } = await serviceClient
+      .from('billing_transactions')
+      .select('id, plan_id, amount_cents, status, payment_method, created_at, metadata')
+      .eq('id', transactionId)
+      .eq('transaction_type', 'subscription')
+      .maybeSingle()
+    if (transactionError || !transaction) {
+      console.error('Falha ao carregar o checkout legado de assinatura:', transactionError)
+      return Response.json({ error: 'Não foi possível localizar o checkout antigo.' }, { status: 404 })
+    }
+
+    const metadata = transaction.metadata && typeof transaction.metadata === 'object'
+      ? transaction.metadata as Record<string, unknown>
+      : {}
+    const preferenceId = typeof metadata.provider_preference_id === 'string'
+      ? metadata.provider_preference_id
+      : ''
+    if (transaction.status !== 'aguardando_confirmacao'
+      || transaction.payment_method !== null
+      || !/^[a-z0-9-]{1,128}$/i.test(preferenceId)
+      || Date.parse(transaction.created_at) > Date.now() - 5 * 60 * 1000) {
+      return Response.json({ status: 'not_eligible' }, { status: 409 })
+    }
+
+    const expectedCollectorId = Deno.env.get('MERCADO_PAGO_COLLECTOR_ID')?.trim() || ''
+    const inspectPayments = async () => {
+      const searchUrl = new URL('https://api.mercadopago.com/v1/payments/search')
+      searchUrl.searchParams.set('external_reference', transaction.id)
+      searchUrl.searchParams.set('limit', '100')
+      searchUrl.searchParams.set('sort', 'date_created')
+      searchUrl.searchParams.set('criteria', 'desc')
+      const response = await fetch(searchUrl, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      if (!response.ok) return { status: 'provider_error' as const }
+
+      const payload = await response.json()
+      const payments = Array.isArray(payload?.results) ? payload.results : null
+      const total = Number(payload?.paging?.total)
+      if (!payments || !Number.isSafeInteger(total) || total < payments.length || total > payments.length) {
+        return { status: 'incomplete_results' as const }
+      }
+
+      let approvedPayment: Record<string, unknown> | null = null
+      let activePayment = false
+      for (const payment of payments) {
+        if (!isValidSubscriptionPayment(
+          payment,
+          transaction,
+          preferenceId,
+          mode || '',
+          expectedCollectorId,
+        )) return { status: 'mismatched_payment' as const }
+        if (payment.status === 'approved') {
+          if (approvedPayment) return { status: 'multiple_approved_payments' as const }
+          approvedPayment = payment
+        } else if (['pending', 'in_process', 'authorized', 'in_mediation'].includes(String(payment.status))) {
+          activePayment = true
+        } else if (!['cancelled', 'canceled', 'rejected'].includes(String(payment.status))) {
+          return { status: 'unknown_payment_status' as const }
+        }
+      }
+
+      return approvedPayment
+        ? { status: 'approved' as const, payment: approvedPayment }
+        : activePayment
+          ? { status: 'active_payment' as const }
+          : { status: 'no_active_payment' as const }
+    }
+
+    try {
+      const initialPaymentCheck = await inspectPayments()
+      if (initialPaymentCheck.status === 'approved') {
+        const payment = initialPaymentCheck.payment
+        const selectedPaymentMethod = payment.payment_method_id === 'pix'
+          ? 'pix'
+          : payment.payment_type_id === 'credit_card'
+            ? 'credit_card'
+            : payment.payment_type_id
+              ? 'other'
+              : ''
+        if (!selectedPaymentMethod) {
+          return Response.json({ status: 'review_required' }, { status: 409 })
+        }
+        const { error } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+          target_transaction_id: transaction.id,
+          external_payment_id: String(payment.id),
+          selected_payment_method: selectedPaymentMethod,
+        })
+        if (error) {
+          console.error('Falha ao confirmar o pagamento encontrado no checkout legado:', error)
+          return Response.json({ error: 'O pagamento foi encontrado, mas não foi possível confirmar a assinatura.' }, { status: 500 })
+        }
+        return Response.json({ status: 'paid' })
+      }
+      if (initialPaymentCheck.status !== 'no_active_payment') {
+        return Response.json({ status: initialPaymentCheck.status }, { status: 409 })
+      }
+
+      let preferenceResponse = await fetch(
+        `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      )
+      if (!preferenceResponse.ok) {
+        console.error('Falha ao consultar a preferência antiga no Mercado Pago.', {
+          transactionId: transaction.id,
+          status: preferenceResponse.status,
+        })
+        return Response.json({ status: 'preference_lookup_failed' }, { status: 502 })
+      }
+      let preference = await preferenceResponse.json()
+      if (String(preference.id) !== preferenceId
+        || preference.external_reference !== transaction.id
+        || !isExpiredPreference(preference, preferenceId, transaction, expectedCollectorId)) {
+        const now = Date.now()
+        const expirationFrom = new Date(now - 60_000).toISOString()
+        const expirationTo = new Date(now - 1_000).toISOString()
+        const updateResponse = await fetch(
+          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+          {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              expires: true,
+              expiration_date_from: expirationFrom,
+              expiration_date_to: expirationTo,
+            }),
+          },
+        )
+        if (!updateResponse.ok) {
+          console.error('Mercado Pago não aceitou a expiração da preferência antiga.', {
+            transactionId: transaction.id,
+            status: updateResponse.status,
+          })
+          return Response.json({ status: 'preference_expiration_failed' }, { status: 409 })
+        }
+        preferenceResponse = await fetch(
+          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+        )
+        if (!preferenceResponse.ok) {
+          console.error('Não foi possível confirmar a expiração da preferência antiga.', {
+            transactionId: transaction.id,
+            status: preferenceResponse.status,
+          })
+          return Response.json({ status: 'preference_expiration_unverified' }, { status: 502 })
+        }
+        preference = await preferenceResponse.json()
+      }
+      if (!isExpiredPreference(preference, preferenceId, transaction, expectedCollectorId)) {
+        return Response.json({ status: 'preference_still_active' }, { status: 409 })
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 5000))
+      const finalPaymentCheck = await inspectPayments()
+      if (finalPaymentCheck.status === 'approved') {
+        const payment = finalPaymentCheck.payment
+        const selectedPaymentMethod = payment.payment_method_id === 'pix'
+          ? 'pix'
+          : payment.payment_type_id === 'credit_card'
+            ? 'credit_card'
+            : payment.payment_type_id
+              ? 'other'
+              : ''
+        if (!selectedPaymentMethod) {
+          return Response.json({ status: 'review_required' }, { status: 409 })
+        }
+        const { error } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+          target_transaction_id: transaction.id,
+          external_payment_id: String(payment.id),
+          selected_payment_method: selectedPaymentMethod,
+        })
+        if (error) {
+          console.error('Falha ao confirmar o pagamento detectado após expirar o checkout:', error)
+          return Response.json({ error: 'O pagamento foi encontrado, mas não foi possível confirmar a assinatura.' }, { status: 500 })
+        }
+        return Response.json({ status: 'paid' })
+      }
+      if (finalPaymentCheck.status !== 'no_active_payment') {
+        return Response.json({ status: finalPaymentCheck.status }, { status: 409 })
+      }
+
+      const { data: released, error: releaseError } = await serviceClient.rpc(
+        'release_expired_legacy_professional_subscription_checkout',
+        {
+          target_transaction_id: transaction.id,
+          target_preference_id: preferenceId,
+        },
+      )
+      if (releaseError) {
+        console.error('Falha ao liberar a transação do checkout legado expirado:', releaseError)
+        return Response.json({ error: 'A preferência expirou, mas a transação não pôde ser liberada.' }, { status: 500 })
+      }
+      return Response.json({ status: released ? 'released' : 'state_changed' })
+    } catch (error) {
+      console.error('Falha inesperada ao reconciliar o checkout antigo:', {
+        transactionId: transaction.id,
+        error: error instanceof Error ? error.message : 'erro desconhecido',
+      })
+      return Response.json({ status: 'reconciliation_failed' }, { status: 502 })
+    }
+  }
 
   const now = new Date().toISOString()
   const { data: transactions, error: transactionsError } = await serviceClient
