@@ -692,8 +692,10 @@ const loadMercadoPagoSdk = () => {
   return mercadoPagoSdkPromise
 }
 
-function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
+function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholderName, cpf, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
   const callbacksRef = useRef({ onSubmit, onReady, onSdkError })
+  const formId = `${idPrefix}-credit-card-form`
+  const fieldId = (name) => `${idPrefix}-${name}`
 
   useEffect(() => {
     callbacksRef.current = { onSubmit, onReady, onSdkError }
@@ -707,19 +709,19 @@ function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email
         if (!active) return
         const sdk = new MercadoPago(publicKey, { locale: 'pt-BR' })
         cardForm = sdk.cardForm({
-          amount: '4.90',
+          amount: (amountCents / 100).toFixed(2),
           iframe: true,
           form: {
-            id: 'listing-credit-card-form',
-            cardholderName: { id: 'listing-cardholder-name' },
-            cardholderEmail: { id: 'listing-cardholder-email' },
-            cardNumber: { id: 'listing-card-number', placeholder: '0000 0000 0000 0000' },
-            expirationDate: { id: 'listing-card-expiration', placeholder: 'MM/AA' },
-            securityCode: { id: 'listing-card-security-code', placeholder: 'CVV' },
-            installments: { id: 'listing-card-installments' },
-            identificationType: { id: 'listing-card-identification-type' },
-            identificationNumber: { id: 'listing-card-identification-number' },
-            issuer: { id: 'listing-card-issuer' },
+            id: formId,
+            cardholderName: { id: fieldId('cardholder-name') },
+            cardholderEmail: { id: fieldId('cardholder-email') },
+            cardNumber: { id: fieldId('card-number'), placeholder: '0000 0000 0000 0000' },
+            expirationDate: { id: fieldId('card-expiration'), placeholder: 'MM/AA' },
+            securityCode: { id: fieldId('card-security-code'), placeholder: 'CVV' },
+            installments: { id: fieldId('card-installments') },
+            identificationType: { id: fieldId('card-identification-type') },
+            identificationNumber: { id: fieldId('card-identification-number') },
+            issuer: { id: fieldId('card-issuer') },
           },
           callbacks: {
             onFormMounted(error) {
@@ -731,7 +733,7 @@ function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email
               event.preventDefault()
               try {
                 const cardData = cardForm?.getCardFormData()
-                const nameInput = document.getElementById('listing-cardholder-name')
+                const nameInput = document.getElementById(fieldId('cardholder-name'))
                 callbacksRef.current.onSubmit({
                   ...cardData,
                   cardholderName: nameInput?.value || '',
@@ -754,33 +756,33 @@ function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email
       active = false
       cardForm?.unmount()
     }
-  }, [publicKey])
+  }, [amountCents, formId, idPrefix, publicKey])
 
   return (
     <form
-      id="listing-credit-card-form"
+      id={formId}
       className={`listing-card-form${busy ? ' is-processing' : ''}`}
       onSubmit={(event) => event.preventDefault()}
     >
       <div className="listing-card-fields">
         <label className="listing-card-field">
           <span>Número do cartão</span>
-          <div id="listing-card-number" className="listing-card-secure-field" data-checkout="cardNumber" aria-label="Número do cartão" />
+          <div id={fieldId('card-number')} className="listing-card-secure-field" data-checkout="cardNumber" aria-label="Número do cartão" />
         </label>
         <div className="listing-card-field-row">
           <label className="listing-card-field">
             <span>Data de vencimento (mm/aa)</span>
-            <div id="listing-card-expiration" className="listing-card-secure-field" data-checkout="expirationDate" aria-label="Data de vencimento, mês e ano" />
+            <div id={fieldId('card-expiration')} className="listing-card-secure-field" data-checkout="expirationDate" aria-label="Data de vencimento, mês e ano" />
           </label>
           <label className="listing-card-field">
             <span>Código de segurança</span>
-            <div id="listing-card-security-code" className="listing-card-secure-field" data-checkout="securityCode" aria-label="Código de segurança" />
+            <div id={fieldId('card-security-code')} className="listing-card-secure-field" data-checkout="securityCode" aria-label="Código de segurança" />
           </label>
         </div>
         <label className="listing-card-field">
           <span>Nome do titular como aparece no cartão</span>
           <input
-            id="listing-cardholder-name"
+            id={fieldId('cardholder-name')}
             name="cardholderName"
             data-checkout="cardholderName"
             type="text"
@@ -793,14 +795,14 @@ function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email
         <div className="listing-card-field-row">
           <label className="listing-card-field">
             <span>Tipo de documento</span>
-            <select id="listing-card-identification-type" name="identificationType" data-checkout="identificationType" defaultValue="CPF" required>
+            <select id={fieldId('card-identification-type')} name="identificationType" data-checkout="identificationType" defaultValue="CPF" required>
               <option value="CPF">CPF</option>
             </select>
           </label>
           <label className="listing-card-field">
             <span>Documento do titular (CPF)</span>
             <input
-              id="listing-card-identification-number"
+              id={fieldId('card-identification-number')}
               name="identificationNumber"
               data-checkout="identificationNumber"
               type="text"
@@ -816,18 +818,18 @@ function IndividualListingCreditCardForm({ publicKey, cardholderName, cpf, email
         </div>
         <label className="listing-card-field">
           <span>Banco emissor</span>
-          <select id="listing-card-issuer" name="issuer" data-checkout="issuer" defaultValue="" required>
+          <select id={fieldId('card-issuer')} name="issuer" data-checkout="issuer" defaultValue="" required>
             <option value="">Selecione o emissor</option>
           </select>
         </label>
         <label className="listing-card-field">
           <span>Parcelas</span>
-          <select id="listing-card-installments" name="installments" data-checkout="installments" defaultValue="" required>
+          <select id={fieldId('card-installments')} name="installments" data-checkout="installments" defaultValue="" required>
             <option value="">Selecione as parcelas</option>
           </select>
         </label>
       </div>
-      <input id="listing-cardholder-email" name="cardholderEmail" data-checkout="cardholderEmail" type="hidden" defaultValue={email} />
+      <input id={fieldId('cardholder-email')} name="cardholderEmail" data-checkout="cardholderEmail" type="hidden" defaultValue={email} />
       <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.</p>
       <button className="listing-card-submit" type="submit" disabled={!ready || busy || retryPending}>
         {busy ? 'Processando pagamento…' : retryPending ? 'Confira a tentativa abaixo' : 'Pagar'}
@@ -1148,8 +1150,10 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onLo
 
         {cardConfig && !cardPayment && !released && !pixPayment && (
           <div className="listing-card-checkout">
-            <IndividualListingCreditCardForm
+            <MercadoPagoCreditCardForm
               publicKey={cardConfig.public_key}
+              amountCents={490}
+              idPrefix="listing"
               cardholderName={cardholderName}
               cpf={cpf}
               email={email}
@@ -1204,6 +1208,350 @@ function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onLo
         <div className="listing-payment-actions">
           <button type="button" onClick={onClose}>{released ? 'Fechar' : 'Entendi'}</button>
         </div>
+      </section>
+    </div>
+  )
+}
+
+function ProfessionalSubscriptionPaymentDialog({
+  plan,
+  onClose,
+  onStartPayment,
+  onCheckPayment,
+  onPaymentApproved,
+  cardholderName,
+  cpf,
+  email,
+}) {
+  const [paymentStartingMethod, setPaymentStartingMethod] = useState('')
+  const [paymentError, setPaymentError] = useState('')
+  const [pixPayment, setPixPayment] = useState(null)
+  const [pixAttemptKey, setPixAttemptKey] = useState(() => crypto.randomUUID())
+  const [pixSecondsRemaining, setPixSecondsRemaining] = useState(0)
+  const [pixCopied, setPixCopied] = useState(false)
+  const [cardConfig, setCardConfig] = useState(null)
+  const [cardPayment, setCardPayment] = useState(null)
+  const [cardFormReady, setCardFormReady] = useState(false)
+  const [cardRetry, setCardRetry] = useState(null)
+  const [cardRetryNeedsAction, setCardRetryNeedsAction] = useState(false)
+  const [transactionId, setTransactionId] = useState('')
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false)
+  const cardSubmittingRef = useRef(false)
+  const price = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+    .format(plan.monthly_price_cents / 100)
+  const pixExpired = Boolean(pixPayment && pixSecondsRemaining <= 0)
+
+  useEffect(() => {
+    if (!pixPayment?.expires_at) return undefined
+    const updateCountdown = () => {
+      const expiresAt = Date.parse(pixPayment.expires_at)
+      setPixSecondsRemaining(Number.isFinite(expiresAt)
+        ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
+        : 0)
+    }
+    updateCountdown()
+    const intervalId = window.setInterval(updateCountdown, 1000)
+    return () => window.clearInterval(intervalId)
+  }, [pixPayment])
+
+  useEffect(() => {
+    if (!transactionId || paymentConfirmed) return undefined
+    let active = true
+    let checking = false
+    let handled = false
+    const verifyPayment = async () => {
+      if (checking || handled) return
+      checking = true
+      try {
+        const transaction = await onCheckPayment(transactionId)
+        if (active && transaction?.status === 'pago') {
+          await onPaymentApproved(plan)
+          if (active) {
+            handled = true
+            setPaymentConfirmed(true)
+          }
+        }
+      } catch (error) {
+        console.error('Falha ao consultar a confirmação da assinatura:', error)
+        if (active) setPaymentError('Não foi possível consultar a confirmação agora. O modal continuará tentando.')
+      } finally {
+        checking = false
+      }
+    }
+    void verifyPayment()
+    const intervalId = window.setInterval(verifyPayment, 3000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [onCheckPayment, onPaymentApproved, paymentConfirmed, plan, transactionId])
+
+  const startPixPayment = async (newAttempt = false) => {
+    const attemptKey = newAttempt ? crypto.randomUUID() : pixAttemptKey
+    if (newAttempt) {
+      setPixAttemptKey(attemptKey)
+      setPixPayment(null)
+    }
+    setPaymentStartingMethod('pix')
+    setPaymentError('')
+    setPixCopied(false)
+    try {
+      const result = await onStartPayment(plan, 'pix', attemptKey)
+      if (result?.transaction_id) setTransactionId(result.transaction_id)
+      if (result?.status === 'paid') {
+        await onPaymentApproved(plan)
+        setPaymentConfirmed(true)
+        return
+      }
+      if (!result?.qr_code || !result?.qr_code_base64 || !result?.expires_at || !result?.transaction_id) {
+        throw new Error('O Mercado Pago não retornou os dados necessários para exibir o Pix.')
+      }
+      setPixPayment(result)
+    } catch (error) {
+      setPaymentError(error.message)
+    } finally {
+      setPaymentStartingMethod('')
+    }
+  }
+
+  const requestCardConfiguration = async () => {
+    setPaymentStartingMethod('credit_card')
+    setPaymentError('')
+    try {
+      const result = await onStartPayment(plan, 'credit_card', undefined, undefined, 'card_config')
+      if (result?.status === 'pending' && result.transaction_id) {
+        setTransactionId(result.transaction_id)
+        setCardPayment(result)
+        return
+      }
+      if (!result?.public_key) throw new Error('O servidor não retornou a chave pública do Mercado Pago.')
+      setCardConfig(result)
+      setCardFormReady(false)
+      setCardRetry(null)
+      setCardRetryNeedsAction(false)
+    } catch (error) {
+      setPaymentError(error.message)
+    } finally {
+      setPaymentStartingMethod('')
+    }
+  }
+
+  const submitCardAttempt = async (attempt) => {
+    if (cardSubmittingRef.current) return
+    cardSubmittingRef.current = true
+    setPaymentStartingMethod('credit_card')
+    setPaymentError('')
+    setCardRetryNeedsAction(false)
+    try {
+      const result = await onStartPayment(plan, 'credit_card', attempt.attemptKey, attempt.cardPayment, 'card_payment')
+      if (result?.transaction_id) setTransactionId(result.transaction_id)
+      if (result?.status === 'paid') {
+        setCardRetry(null)
+        await onPaymentApproved(plan)
+        setPaymentConfirmed(true)
+        return
+      }
+      if (result?.status === 'rejected') {
+        setCardRetry(null)
+        setPaymentError(result.message || 'O pagamento não foi aprovado. Confira os dados ou tente outro cartão.')
+        return
+      }
+      if (result?.status === 'pending' && result.transaction_id) {
+        setCardRetry(null)
+        setCardPayment(result)
+        return
+      }
+      throw new Error('O Mercado Pago não retornou o status desta tentativa de pagamento.')
+    } catch (error) {
+      setPaymentError(error.message)
+      setCardRetry(attempt)
+      setCardRetryNeedsAction(true)
+    } finally {
+      cardSubmittingRef.current = false
+      setPaymentStartingMethod('')
+    }
+  }
+
+  const handleCardFormSubmit = (cardData) => {
+    if (cardRetryNeedsAction) {
+      setPaymentError('Repita a tentativa pendente antes de iniciar uma nova solicitação.')
+      return
+    }
+    const cpfNumber = onlyDigits(cardData.identificationNumber || '')
+    if (!hasValidCpf(cpfNumber)) {
+      setPaymentError('Informe um CPF válido para o titular do cartão.')
+      return
+    }
+    if (cardData.identificationType !== 'CPF'
+      || !cardData.token
+      || !cardData.paymentMethodId
+      || !cardData.issuerId
+      || !cardData.installments
+      || !cardData.cardholderName.trim()) {
+      setPaymentError('Confira os dados do cartão, do titular e as parcelas.')
+      return
+    }
+    const attempt = {
+      attemptKey: cardConfig.attempt_key || crypto.randomUUID(),
+      cardPayment: {
+        token: cardData.token,
+        paymentMethodId: cardData.paymentMethodId,
+        issuerId: String(cardData.issuerId),
+        installments: Number(cardData.installments),
+        identificationType: cardData.identificationType,
+        identificationNumber: cpfNumber,
+        cardholderName: cardData.cardholderName.trim(),
+      },
+    }
+    setCardRetry(attempt)
+    void submitCardAttempt(attempt)
+  }
+
+  const copyPixCode = async () => {
+    try {
+      await navigator.clipboard.writeText(pixPayment.qr_code)
+      setPixCopied(true)
+      setPaymentError('')
+    } catch (error) {
+      console.error('Falha ao copiar o código Pix da assinatura:', error)
+      setPaymentError('Não foi possível copiar automaticamente. Selecione e copie o código Pix.')
+    }
+  }
+
+  const statusHeading = paymentConfirmed
+    ? 'Pagamento confirmado'
+    : cardPayment || pixPayment
+      ? 'Aguardando confirmação'
+      : paymentStartingMethod
+        ? 'Processando pagamento'
+        : 'Pagamento seguro'
+
+  return (
+    <div className="property-modal-backdrop listing-payment-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="listing-payment-dialog" role="dialog" aria-modal="true" aria-labelledby="professional-payment-title">
+        <header className="listing-payment-heading">
+          <div>
+            <span className="listing-payment-eyebrow">Assinatura profissional</span>
+            <h2 id="professional-payment-title">{plan.name}</h2>
+          </div>
+          <button type="button" className="listing-payment-close" aria-label="Fechar pagamento" onClick={onClose}>×</button>
+        </header>
+
+        <div className={`listing-payment-status${paymentConfirmed ? ' is-released' : ''}`} role="status">
+          <strong>{statusHeading}</strong>
+          <p>{paymentConfirmed
+            ? 'A assinatura e os limites do plano foram atualizados após a confirmação segura do pagamento.'
+            : cardPayment
+              ? 'O Mercado Pago está processando o cartão. A assinatura será atualizada assim que o pagamento for confirmado.'
+              : pixPayment
+                ? 'Pague o Pix abaixo. A confirmação será consultada automaticamente.'
+                : 'Escolha uma forma de pagamento. Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.'}</p>
+        </div>
+
+        <div className={`listing-payment-amount${cardConfig ? ' is-card-checkout' : ''}`}>
+          <span>{cardConfig ? 'Total a pagar' : 'Mensalidade do plano'}</span>
+          <strong>{price}</strong>
+        </div>
+
+        {paymentConfirmed ? (
+          <div className="listing-payment-actions">
+            <button type="button" onClick={onClose}>Fechar</button>
+          </div>
+        ) : pixPayment && !pixExpired ? (
+          <div className="listing-pix-checkout">
+            <div className="listing-pix-timer" role="timer" aria-label={`Pix expira em ${`${String(Math.floor(pixSecondsRemaining / 60)).padStart(2, '0')}:${String(pixSecondsRemaining % 60).padStart(2, '0')}`}`}>
+              <Clock3 size={19} aria-hidden="true" />
+              <span>Este Pix expira em</span>
+              <strong>{`${String(Math.floor(pixSecondsRemaining / 60)).padStart(2, '0')}:${String(pixSecondsRemaining % 60).padStart(2, '0')}`}</strong>
+            </div>
+            <div className="listing-pix-qr-frame">
+              <img src={`data:image/png;base64,${pixPayment.qr_code_base64}`} alt="QR Code Pix para pagamento da assinatura" />
+            </div>
+            <p className="listing-pix-instructions">Escaneie o QR Code no aplicativo do seu banco ou copie o código Pix abaixo.</p>
+            <label className="listing-pix-code-label" htmlFor="subscription-pix-copy-code">Pix Copia e Cola</label>
+            <div className="listing-pix-code-row">
+              <textarea id="subscription-pix-copy-code" value={pixPayment.qr_code} readOnly rows={3} onFocus={(event) => event.target.select()} />
+              <button type="button" onClick={copyPixCode} aria-label="Copiar código Pix">
+                {pixCopied ? <Check size={19} aria-hidden="true" /> : <Copy size={19} aria-hidden="true" />}
+                {pixCopied ? 'Copiado' : 'Copiar'}
+              </button>
+            </div>
+            <p className="listing-pix-waiting" role="status"><span aria-hidden="true" />Aguardando a confirmação do pagamento...</p>
+          </div>
+        ) : pixPayment && pixExpired ? (
+          <div className="listing-pix-expired">
+            <strong>O tempo para pagar este Pix acabou.</strong>
+            <p>Gere um novo código para continuar. O código expirado não será reutilizado.</p>
+            <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={() => startPixPayment(true)}>
+              <QrCode size={19} aria-hidden="true" />
+              {paymentStartingMethod === 'pix' ? 'Gerando novo Pix…' : 'Gerar novo Pix'}
+            </button>
+          </div>
+        ) : cardPayment ? (
+          <div className="listing-card-pending" role="status">
+            <span aria-hidden="true" />
+            <strong>Processando pagamento pelo Mercado Pago</strong>
+            <p>A aprovação pode levar alguns instantes. A assinatura será atualizada automaticamente após a confirmação.</p>
+          </div>
+        ) : cardConfig ? (
+          <div className="listing-card-checkout">
+            <MercadoPagoCreditCardForm
+              publicKey={cardConfig.public_key}
+              amountCents={plan.monthly_price_cents}
+              idPrefix="subscription"
+              cardholderName={cardholderName}
+              cpf={cpf}
+              email={email}
+              busy={paymentStartingMethod === 'credit_card'}
+              ready={cardFormReady}
+              retryPending={cardRetryNeedsAction}
+              onSubmit={handleCardFormSubmit}
+              onReady={() => setCardFormReady(true)}
+              onSdkError={setPaymentError}
+            />
+            {cardRetryNeedsAction && (
+              <div className="listing-card-retry">
+                <p>A resposta da tentativa ainda não foi confirmada. Repita a mesma solicitação para evitar uma cobrança duplicada.</p>
+                <button type="button" disabled={paymentStartingMethod === 'credit_card'} onClick={() => submitCardAttempt(cardRetry)}>
+                  {paymentStartingMethod === 'credit_card' ? 'Verificando…' : 'Tentar novamente com segurança'}
+                </button>
+              </div>
+            )}
+            <button type="button" className="listing-card-back" disabled={paymentStartingMethod === 'credit_card'} onClick={() => {
+              setCardConfig(null)
+              setCardFormReady(false)
+              setCardRetry(null)
+              setCardRetryNeedsAction(false)
+              setPaymentError('')
+            }}>
+              Voltar para as formas de pagamento
+            </button>
+          </div>
+        ) : (
+          <>
+            <h3 className="listing-payment-methods-title">Forma de pagamento</h3>
+            <div className="listing-payment-methods">
+              <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={() => startPixPayment()}>
+                <QrCode size={22} aria-hidden="true" />
+                <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do Mora Fácil</small></span>
+              </button>
+              <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={requestCardConfiguration}>
+                <CreditCard size={22} aria-hidden="true" />
+                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Preparando cartão…' : 'Pagar com cartão'}</strong><small>Formulário seguro no Mora Fácil</small></span>
+              </button>
+            </div>
+            <p className="listing-payment-integration-note">
+              A assinatura será ativada apenas após a confirmação segura do pagamento pelo servidor.
+            </p>
+          </>
+        )}
+
+        {paymentError && <p className="listing-payment-error" role="alert">{paymentError}</p>}
+        {!paymentConfirmed && (
+          <div className="listing-payment-actions">
+            <button type="button" onClick={onClose}>Fechar</button>
+          </div>
+        )}
       </section>
     </div>
   )
@@ -1303,6 +1651,7 @@ function App() {
   const [adminBillingMessage, setAdminBillingMessage] = useState('')
   const [adminBillingSavingId, setAdminBillingSavingId] = useState(null)
   const [professionalSubscription, setProfessionalSubscription] = useState(null)
+  const [professionalPaymentPlan, setProfessionalPaymentPlan] = useState(null)
   const [professionalPlans, setProfessionalPlans] = useState([])
   const [professionalBillingLoading, setProfessionalBillingLoading] = useState(false)
   const [professionalBillingError, setProfessionalBillingError] = useState('')
@@ -3729,31 +4078,61 @@ function App() {
     }
   }
 
-  const startProfessionalPlanPayment = async (plan) => {
+  const openProfessionalPlanPayment = (plan) => {
     if (!supabase || !authUser) {
       setProfessionalBillingError('Entre na sua conta para iniciar o pagamento do plano.')
       return
     }
+    setProfessionalBillingError('')
+    setProfessionalBillingMessage('')
+    setProfessionalPaymentPlan(plan)
+  }
+
+  const startProfessionalPlanPayment = async (plan, paymentMethod, attemptKey, cardPayment, action) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta para iniciar o pagamento do plano.')
     setProfessionalBillingSavingPlanId(plan.id)
     setProfessionalBillingError('')
     setProfessionalBillingMessage('')
     try {
-      const checkout = await startProfessionalSubscriptionCheckout(supabase, plan.id)
-      const checkoutUrl = new URL(checkout?.checkout_url || '')
-      if (checkoutUrl.protocol !== 'https:'
-        || !(checkoutUrl.hostname === 'mercadopago.com.br'
-          || checkoutUrl.hostname.endsWith('.mercadopago.com.br')
-          || checkoutUrl.hostname === 'mercadopago.com'
-          || checkoutUrl.hostname.endsWith('.mercadopago.com'))) {
-        throw new Error('O servidor retornou uma URL de pagamento inválida.')
-      }
-      window.location.assign(checkoutUrl.href)
+      return await startProfessionalSubscriptionCheckout(
+        supabase,
+        plan.id,
+        paymentMethod,
+        attemptKey,
+        { action, cardPayment },
+      )
     } catch (error) {
       console.error('Falha ao iniciar pagamento da assinatura profissional:', error)
-      setProfessionalBillingError(`Não foi possível iniciar o pagamento. ${error.message}`)
+      throw new Error(`Não foi possível iniciar o pagamento. ${error.message}`)
+    } finally {
       setProfessionalBillingSavingPlanId(null)
     }
   }
+
+  const checkProfessionalSubscriptionPayment = useCallback(async (transactionId) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta para verificar o pagamento.')
+    const { data, error } = await supabase
+      .from('billing_transactions')
+      .select('status')
+      .eq('id', transactionId)
+      .eq('user_id', authUser.id)
+      .eq('transaction_type', 'subscription')
+      .maybeSingle()
+    if (error) throw error
+    return data
+  }, [authUser])
+
+  const refreshProfessionalSubscription = useCallback(async (plan) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta para atualizar a assinatura.')
+    const { data, error } = await supabase
+      .from('user_subscriptions')
+      .select('*')
+      .eq('user_id', authUser.id)
+      .maybeSingle()
+    if (error) throw error
+    setProfessionalSubscription(data)
+    setProfessionalBillingMessage(`Pagamento confirmado. O plano “${plan.name}” está ativo.`)
+  }, [authUser])
 
   const releaseAdminListingWithoutCharge = async (listing) => {
     if (!supabase || !authUser || !isAdmin) return false
@@ -5692,7 +6071,7 @@ function App() {
                       message={professionalBillingMessage}
                       savingPlanId={professionalBillingSavingPlanId}
                       now={listingValidityNow}
-                      onStartCheckout={startProfessionalPlanPayment}
+                      onStartCheckout={openProfessionalPlanPayment}
                     />
                   )}
                   {accountPane === 'data' && (
@@ -7041,6 +7420,19 @@ function App() {
           onLoadCardConfig={loadIndividualListingCardConfig}
           onCheckPayment={checkIndividualListingPayment}
           onPaymentApproved={closeAfterIndividualListingPayment}
+          cardholderName={accountUserProfile?.nome_completo || authUser?.user_metadata?.full_name || ''}
+          cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
+          email={authUser?.email || ''}
+        />,
+        document.body,
+      ) : null}
+      {professionalPaymentPlan ? createPortal(
+        <ProfessionalSubscriptionPaymentDialog
+          plan={professionalPaymentPlan}
+          onClose={() => setProfessionalPaymentPlan(null)}
+          onStartPayment={startProfessionalPlanPayment}
+          onCheckPayment={checkProfessionalSubscriptionPayment}
+          onPaymentApproved={refreshProfessionalSubscription}
           cardholderName={accountUserProfile?.nome_completo || authUser?.user_metadata?.full_name || ''}
           cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
           email={authUser?.email || ''}

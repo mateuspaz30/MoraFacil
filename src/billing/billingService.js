@@ -62,9 +62,15 @@ export async function updateProfessionalPlan(client, plan) {
   }))
 }
 
-export async function startProfessionalSubscriptionCheckout(client, planId) {
+export async function startProfessionalSubscriptionCheckout(client, planId, paymentMethod, attemptKey, options = {}) {
   const { data, error } = await client.functions.invoke('professional-subscription-checkout', {
-    body: { planId },
+    body: {
+      planId,
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(attemptKey ? { attemptKey } : {}),
+      ...(options.action ? { action: options.action } : {}),
+      ...(options.cardPayment ? { cardPayment: options.cardPayment } : {}),
+    },
   })
   if (error) {
     const response = error.context
