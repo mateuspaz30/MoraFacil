@@ -203,11 +203,6 @@ export default function ProfessionalSubscriptionPanel({
                           {formatPrice(plan.monthly_price_cents)}<small> / mês</small>
                         </strong>
                         <p className="professional-subscription-plan-launch">lançamento/fundador</p>
-                        {plan.suggested_monthly_price_cents > plan.monthly_price_cents && (
-                          <p className="professional-subscription-suggested-price">
-                            Mensalidade sugerida: {formatPrice(plan.suggested_monthly_price_cents)}
-                          </p>
-                        )}
                         <ul>
                           {getPlanBenefits(plan).map((benefit) => (
                             <li key={benefit}><Check size={17} aria-hidden="true" />{benefit}</li>
