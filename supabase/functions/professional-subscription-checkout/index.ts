@@ -45,6 +45,22 @@ const isValidCpf = (value: string) => {
   return checkDigit(9) === Number(cpf[9]) && checkDigit(10) === Number(cpf[10])
 }
 
+const isValidCnpj = (value: string) => {
+  const cnpj = value.replace(/\D/g, '')
+  if (cnpj.length !== 14 || /^(\d)\1{13}$/.test(cnpj)) return false
+  const calculateDigit = (length: number) => {
+    const weights = length === 12
+      ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+      : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+    const sum = cnpj.slice(0, length).split('').reduce((total, digit, index) => (
+      total + Number(digit) * weights[index]
+    ), 0)
+    const remainder = sum % 11
+    return remainder < 2 ? 0 : 11 - remainder
+  }
+  return calculateDigit(12) === Number(cnpj[12]) && calculateDigit(13) === Number(cnpj[13])
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get('Origin')
   const siteUrl = Deno.env.get('MERCADO_PAGO_SITE_URL')
@@ -165,12 +181,14 @@ Deno.serve(async (request) => {
     : {}
 
   if (paymentMethod === 'credit_card' && body.action === 'card_config') {
-    if (metadata.provider_preference_id
-      || transaction.payment_method === 'pix'
+    if (metadata.provider_preference_id) {
+      return respond({ error: 'Há um checkout anterior do Mercado Pago aguardando confirmação. Para evitar uma cobrança duplicada, finalize ou encerre essa tentativa antes de escolher outro meio de pagamento.' }, 409)
+    }
+    if (transaction.payment_method === 'pix'
       || metadata.pix_payment_id
       || metadata.pix_attempt_key
       || metadata.requested_payment_method === 'pix') {
-      return respond({ error: 'Já existe uma tentativa de pagamento pendente para esta assinatura. Conclua ou encerre essa tentativa antes de escolher o cartão.' }, 409)
+      return respond({ error: 'Já existe um Pix pendente para esta assinatura. Pague-o ou aguarde o vencimento antes de escolher o cartão.' }, 409)
     }
     if (['pending', 'in_process', 'approved'].includes(String(metadata.card_payment_status))) {
       return respond({ status: 'pending', transaction_id: transaction.id })
@@ -194,10 +212,23 @@ Deno.serve(async (request) => {
     const cardholderName = typeof cardPayment?.cardholderName === 'string'
       ? cardPayment.cardholderName.trim().replace(/\s+/g, ' ')
       : ''
-    const payerCpf = typeof cardPayment?.identificationNumber === 'string'
+    const payerDocument = typeof cardPayment?.identificationNumber === 'string'
       ? cardPayment.identificationNumber.replace(/\D/g, '')
       : ''
     const installments = Number(cardPayment?.installments)
+    const { data: payerProfile, error: payerProfileError } = await serviceClient
+      .from('user_profiles')
+      .select('tipo_usuario, cpf, cnpj')
+      .eq('user_id', userData.user.id)
+      .maybeSingle()
+    if (payerProfileError || !payerProfile) {
+      console.error('Falha ao carregar o documento do pagador da assinatura:', payerProfileError)
+      return respond({ error: 'Não foi possível validar o documento cadastrado para esta conta.' }, 500)
+    }
+    const payerDocumentType = payerProfile.tipo_usuario === 'imobiliaria' ? 'CNPJ' : 'CPF'
+    const payerDocumentIsValid = payerDocumentType === 'CNPJ'
+      ? isValidCnpj(payerDocument)
+      : isValidCpf(payerDocument)
     if (!isValidUuid(attemptKey)
       || cardToken.length < 16
       || cardToken.length > 512
@@ -206,12 +237,13 @@ Deno.serve(async (request) => {
       || !Number.isSafeInteger(installments)
       || installments < 1
       || installments > 24
-      || cardPayment?.identificationType !== 'CPF'
-      || !isValidCpf(payerCpf)
+      || cardPayment?.identificationType !== payerDocumentType
+      || !payerDocumentIsValid
+      || (payerDocumentType === 'CNPJ' && payerDocument !== payerProfile.cnpj)
       || !cardholderName
       || cardholderName.length > 120
       || !userData.user.email) {
-      return respond({ error: 'Confira o nome, o CPF e os dados tokenizados do cartão antes de tentar novamente.' }, 400)
+      return respond({ error: `Confira o nome, o ${payerDocumentType} cadastrado e os dados tokenizados do cartão antes de tentar novamente.` }, 400)
     }
 
     const { data: preparedAttempt, error: prepareError } = await serviceClient.rpc(
@@ -247,7 +279,7 @@ Deno.serve(async (request) => {
             email: userData.user.email,
             first_name: cardholderName.split(' ')[0],
             last_name: cardholderName.split(' ').slice(1).join(' ') || cardholderName.split(' ')[0],
-            identification: { type: 'CPF', number: payerCpf },
+            identification: { type: payerDocumentType, number: payerDocument },
           },
           external_reference: transaction.id,
           notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
@@ -350,16 +382,23 @@ Deno.serve(async (request) => {
     }
     const { data: profile, error: profileError } = await serviceClient
       .from('user_profiles')
-      .select('cpf')
+      .select('tipo_usuario, cpf, cnpj')
       .eq('user_id', userData.user.id)
       .maybeSingle()
     if (profileError) {
-      console.error('Falha ao carregar o CPF para pagamento Pix da assinatura:', profileError)
+      console.error('Falha ao carregar o documento do pagador para pagamento Pix da assinatura:', profileError)
       return respond({ error: 'Não foi possível validar os dados necessários para o Pix.' }, 500)
     }
-    const payerCpf = typeof profile?.cpf === 'string' ? profile.cpf.replace(/\D/g, '') : ''
-    if (!isValidCpf(payerCpf)) {
-      return respond({ error: 'Complete um CPF válido em Minha Conta antes de gerar o Pix.' }, 400)
+    const payerDocumentType = profile?.tipo_usuario === 'imobiliaria' ? 'CNPJ' : 'CPF'
+    const storedPayerDocument = payerDocumentType === 'CNPJ' ? profile?.cnpj : profile?.cpf
+    const payerDocument = typeof storedPayerDocument === 'string'
+      ? storedPayerDocument.replace(/\D/g, '')
+      : ''
+    const payerDocumentIsValid = payerDocumentType === 'CNPJ'
+      ? isValidCnpj(payerDocument)
+      : isValidCpf(payerDocument)
+    if (!payerDocumentIsValid) {
+      return respond({ error: `Complete um ${payerDocumentType} válido em Minha Conta antes de gerar o Pix.` }, 400)
     }
 
     const { data: attemptData, error: attemptError } = await serviceClient.rpc('prepare_professional_subscription_pix_attempt', {
@@ -477,7 +516,7 @@ Deno.serve(async (request) => {
           payment_method_id: 'pix',
           payer: {
             email: userData.user.email,
-            identification: { type: 'CPF', number: payerCpf },
+            identification: { type: payerDocumentType, number: payerDocument },
           },
           external_reference: transaction.id,
           notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
