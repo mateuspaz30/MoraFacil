@@ -19,39 +19,38 @@ const isValidPaymentForTransaction = (
   && (!expectedCollectorId || String(payment.collector_id) === expectedCollectorId)
 )
 
-const isValidSubscriptionPayment = (
+const getLegacyCheckoutPaymentMismatch = (
   payment: Record<string, unknown>,
   transaction: { id: string; amount_cents: number },
-  preferenceId: string,
   mode: string,
   expectedCollectorId: string,
-) => (
-  /^\d+$/.test(String(payment.id))
-  && payment.external_reference === transaction.id
-  && String(payment.preference_id) === preferenceId
-  && payment.currency_id === 'BRL'
-  && Math.round(Number(payment.transaction_amount) * 100) === transaction.amount_cents
-  && payment.live_mode === (mode === 'production')
-  && (!expectedCollectorId || String(payment.collector_id) === expectedCollectorId)
-)
+) => {
+  if (!/^\d+$/.test(String(payment.id))) return 'invalid_payment_id'
+  if (payment.external_reference !== transaction.id) return 'external_reference_mismatch'
+  if (payment.currency_id !== 'BRL') return 'currency_mismatch'
+  if (Math.round(Number(payment.transaction_amount) * 100) !== transaction.amount_cents) return 'amount_mismatch'
+  if (payment.live_mode !== (mode === 'production')) return 'mode_mismatch'
+  if (expectedCollectorId && String(payment.collector_id) !== expectedCollectorId) return 'collector_mismatch'
+  return null
+}
 
-const isExpiredPreference = (
+const matchesLegacyPreference = (
   preference: Record<string, unknown>,
   preferenceId: string,
-  transaction: { id: string; amount_cents: number },
+  transaction: { id: string; amount_cents: number; transaction_type: string },
   expectedCollectorId: string,
 ) => {
-  const expirationDate = Date.parse(String(preference.expiration_date_to || ''))
   const metadata = preference.metadata && typeof preference.metadata === 'object'
     ? preference.metadata as Record<string, unknown>
     : {}
   const items = Array.isArray(preference.items) ? preference.items : []
   return String(preference.id) === preferenceId
     && preference.external_reference === transaction.id
-    && metadata.billing_transaction_id === transaction.id
-    && preference.expires === true
-    && Number.isFinite(expirationDate)
-    && expirationDate <= Date.now()
+    && (transaction.transaction_type !== 'subscription'
+      ? metadata.billing_transaction_id === undefined
+        || metadata.billing_transaction_id === null
+        || metadata.billing_transaction_id === transaction.id
+      : metadata.billing_transaction_id === transaction.id)
     && (!expectedCollectorId || String(preference.collector_id) === expectedCollectorId)
     && items.some((item: Record<string, unknown>) => (
       item.id === transaction.id
@@ -59,6 +58,13 @@ const isExpiredPreference = (
       && item.quantity === 1
       && Math.round(Number(item.unit_price) * 100) === transaction.amount_cents
     ))
+}
+
+const isExpiredPreference = (preference: Record<string, unknown>) => {
+  const expirationDate = Date.parse(String(preference.expiration_date_to || ''))
+  return preference.expires === true
+    && Number.isFinite(expirationDate)
+    && expirationDate <= Date.now()
 }
 
 Deno.serve(async (request) => {
@@ -97,12 +103,12 @@ Deno.serve(async (request) => {
 
     const { data: transaction, error: transactionError } = await serviceClient
       .from('billing_transactions')
-      .select('id, plan_id, amount_cents, status, payment_method, created_at, metadata')
+      .select('id, transaction_type, listing_id, plan_id, amount_cents, status, payment_method, created_at, metadata')
       .eq('id', transactionId)
-      .eq('transaction_type', 'subscription')
       .maybeSingle()
-    if (transactionError || !transaction) {
-      console.error('Falha ao carregar o checkout legado de assinatura:', transactionError)
+    if (transactionError || !transaction
+      || !['subscription', 'individual_listing', 'individual_reactivation'].includes(transaction.transaction_type)) {
+      console.error('Falha ao carregar o checkout legado:', transactionError)
       return Response.json({ error: 'Não foi possível localizar o checkout antigo.' }, { status: 404 })
     }
 
@@ -112,8 +118,11 @@ Deno.serve(async (request) => {
     const preferenceId = typeof metadata.provider_preference_id === 'string'
       ? metadata.provider_preference_id
       : ''
-    if (transaction.status !== 'aguardando_confirmacao'
-      || transaction.payment_method !== null
+    const isPaid = transaction.status === 'pago'
+    if ((!isPaid && transaction.status !== 'aguardando_confirmacao')
+      || (!isPaid && (transaction.transaction_type === 'subscription'
+        ? transaction.payment_method !== null
+        : !['pix', 'credit_card'].includes(String(transaction.payment_method))))
       || !/^[a-z0-9-]{1,128}$/i.test(preferenceId)
       || Date.parse(transaction.created_at) > Date.now() - 5 * 60 * 1000) {
       return Response.json({ status: 'not_eligible' }, { status: 409 })
@@ -134,20 +143,20 @@ Deno.serve(async (request) => {
       const payload = await response.json()
       const payments = Array.isArray(payload?.results) ? payload.results : null
       const total = Number(payload?.paging?.total)
-      if (!payments || !Number.isSafeInteger(total) || total < payments.length || total > payments.length) {
+      if (!payments || !Number.isSafeInteger(total) || total !== payments.length) {
         return { status: 'incomplete_results' as const }
       }
 
       let approvedPayment: Record<string, unknown> | null = null
       let activePayment = false
       for (const payment of payments) {
-        if (!isValidSubscriptionPayment(
+        const mismatch = getLegacyCheckoutPaymentMismatch(
           payment,
           transaction,
-          preferenceId,
           mode || '',
           expectedCollectorId,
-        )) return { status: 'mismatched_payment' as const }
+        )
+        if (mismatch) return { status: 'mismatched_payment' as const, reason: mismatch }
         if (payment.status === 'approved') {
           if (approvedPayment) return { status: 'multiple_approved_payments' as const }
           approvedPayment = payment
@@ -165,8 +174,97 @@ Deno.serve(async (request) => {
           : { status: 'no_active_payment' as const }
     }
 
+    const closeLegacyPreference = async () => {
+      let preferenceResponse = await fetch(
+        `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      )
+      if (!preferenceResponse.ok) {
+        console.error('Falha ao consultar a preferência antiga no Mercado Pago.', {
+          transactionId: transaction.id,
+          status: preferenceResponse.status,
+        })
+        return { status: 'preference_lookup_failed' as const }
+      }
+
+      let preference = await preferenceResponse.json()
+      if (!matchesLegacyPreference(preference, preferenceId, transaction, expectedCollectorId)) {
+        return { status: 'preference_mismatch' as const }
+      }
+      if (!isExpiredPreference(preference)) {
+        const now = Date.now()
+        const updateResponse = await fetch(
+          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+          {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              expires: true,
+              expiration_date_from: new Date(now - 60_000).toISOString(),
+              expiration_date_to: new Date(now - 1_000).toISOString(),
+            }),
+          },
+        )
+        if (!updateResponse.ok) {
+          console.error('Mercado Pago não aceitou a expiração da preferência antiga.', {
+            transactionId: transaction.id,
+            status: updateResponse.status,
+          })
+          return { status: 'preference_expiration_failed' as const }
+        }
+        preferenceResponse = await fetch(
+          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+        )
+        if (!preferenceResponse.ok) {
+          console.error('Não foi possível confirmar a expiração da preferência antiga.', {
+            transactionId: transaction.id,
+            status: preferenceResponse.status,
+          })
+          return { status: 'preference_expiration_unverified' as const }
+        }
+        preference = await preferenceResponse.json()
+      }
+
+      return matchesLegacyPreference(preference, preferenceId, transaction, expectedCollectorId)
+        && isExpiredPreference(preference)
+        ? { status: 'preference_expired' as const }
+        : { status: 'preference_still_active' as const }
+    }
+    const clearPaidPreferenceMetadata = async () => {
+      const { data: cleared, error } = await serviceClient.rpc(
+        'clear_expired_legacy_paid_checkout_preference',
+        {
+          target_transaction_id: transaction.id,
+          target_preference_id: preferenceId,
+        },
+      )
+      if (error) {
+        console.error('Falha ao remover a referência do checkout antigo já pago:', error)
+        return 'error' as const
+      }
+      return cleared === true ? 'cleared' as const : 'already_cleared' as const
+    }
+
     try {
+      if (isPaid) {
+        const preferenceResult = await closeLegacyPreference()
+        if (preferenceResult.status !== 'preference_expired') {
+          return Response.json({ status: preferenceResult.status }, { status: 409 })
+        }
+        if (await clearPaidPreferenceMetadata() === 'error') {
+          return Response.json({ status: 'paid_preference_metadata_not_cleared' }, { status: 500 })
+        }
+        return Response.json({ status: 'paid_preference_expired' })
+      }
+
       const initialPaymentCheck = await inspectPayments()
+      if (initialPaymentCheck.status === 'mismatched_payment') {
+        return Response.json({ status: initialPaymentCheck.status, reason: initialPaymentCheck.reason }, { status: 409 })
+      }
       if (initialPaymentCheck.status === 'approved') {
         const payment = initialPaymentCheck.payment
         const selectedPaymentMethod = payment.payment_method_id === 'pix'
@@ -186,7 +284,17 @@ Deno.serve(async (request) => {
         })
         if (error) {
           console.error('Falha ao confirmar o pagamento encontrado no checkout legado:', error)
-          return Response.json({ error: 'O pagamento foi encontrado, mas não foi possível confirmar a assinatura.' }, { status: 500 })
+          return Response.json({ error: 'O pagamento foi encontrado, mas não foi possível confirmar a cobrança.' }, { status: 500 })
+        }
+        const preferenceResult = await closeLegacyPreference()
+        if (preferenceResult.status !== 'preference_expired') {
+          return Response.json({
+            status: 'paid',
+            preference_status: preferenceResult.status,
+          }, { status: 502 })
+        }
+        if (await clearPaidPreferenceMetadata() === 'error') {
+          return Response.json({ status: 'paid_preference_metadata_not_cleared' }, { status: 500 })
         }
         return Response.json({ status: 'paid' })
       }
@@ -194,65 +302,16 @@ Deno.serve(async (request) => {
         return Response.json({ status: initialPaymentCheck.status }, { status: 409 })
       }
 
-      let preferenceResponse = await fetch(
-        `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } },
-      )
-      if (!preferenceResponse.ok) {
-        console.error('Falha ao consultar a preferência antiga no Mercado Pago.', {
-          transactionId: transaction.id,
-          status: preferenceResponse.status,
-        })
-        return Response.json({ status: 'preference_lookup_failed' }, { status: 502 })
-      }
-      let preference = await preferenceResponse.json()
-      if (String(preference.id) !== preferenceId
-        || preference.external_reference !== transaction.id
-        || !isExpiredPreference(preference, preferenceId, transaction, expectedCollectorId)) {
-        const now = Date.now()
-        const expirationFrom = new Date(now - 60_000).toISOString()
-        const expirationTo = new Date(now - 1_000).toISOString()
-        const updateResponse = await fetch(
-          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
-          {
-            method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              expires: true,
-              expiration_date_from: expirationFrom,
-              expiration_date_to: expirationTo,
-            }),
-          },
-        )
-        if (!updateResponse.ok) {
-          console.error('Mercado Pago não aceitou a expiração da preferência antiga.', {
-            transactionId: transaction.id,
-            status: updateResponse.status,
-          })
-          return Response.json({ status: 'preference_expiration_failed' }, { status: 409 })
-        }
-        preferenceResponse = await fetch(
-          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
-          { headers: { Authorization: `Bearer ${accessToken}` } },
-        )
-        if (!preferenceResponse.ok) {
-          console.error('Não foi possível confirmar a expiração da preferência antiga.', {
-            transactionId: transaction.id,
-            status: preferenceResponse.status,
-          })
-          return Response.json({ status: 'preference_expiration_unverified' }, { status: 502 })
-        }
-        preference = await preferenceResponse.json()
-      }
-      if (!isExpiredPreference(preference, preferenceId, transaction, expectedCollectorId)) {
-        return Response.json({ status: 'preference_still_active' }, { status: 409 })
+      const preferenceResult = await closeLegacyPreference()
+      if (preferenceResult.status !== 'preference_expired') {
+        return Response.json({ status: preferenceResult.status }, { status: 409 })
       }
 
       await new Promise((resolve) => setTimeout(resolve, 5000))
       const finalPaymentCheck = await inspectPayments()
+      if (finalPaymentCheck.status === 'mismatched_payment') {
+        return Response.json({ status: finalPaymentCheck.status, reason: finalPaymentCheck.reason }, { status: 409 })
+      }
       if (finalPaymentCheck.status === 'approved') {
         const payment = finalPaymentCheck.payment
         const selectedPaymentMethod = payment.payment_method_id === 'pix'
@@ -274,22 +333,25 @@ Deno.serve(async (request) => {
           console.error('Falha ao confirmar o pagamento detectado após expirar o checkout:', error)
           return Response.json({ error: 'O pagamento foi encontrado, mas não foi possível confirmar a assinatura.' }, { status: 500 })
         }
+        if (await clearPaidPreferenceMetadata() === 'error') {
+          return Response.json({ status: 'paid_preference_metadata_not_cleared' }, { status: 500 })
+        }
         return Response.json({ status: 'paid' })
       }
       if (finalPaymentCheck.status !== 'no_active_payment') {
         return Response.json({ status: finalPaymentCheck.status }, { status: 409 })
       }
 
-      const { data: released, error: releaseError } = await serviceClient.rpc(
-        'release_expired_legacy_professional_subscription_checkout',
-        {
+      const releaseFunction = transaction.transaction_type === 'subscription'
+        ? 'release_expired_legacy_professional_subscription_checkout'
+        : 'release_expired_legacy_individual_listing_checkout'
+      const { data: released, error: releaseError } = await serviceClient.rpc(releaseFunction, {
           target_transaction_id: transaction.id,
           target_preference_id: preferenceId,
-        },
-      )
+        })
       if (releaseError) {
-        console.error('Falha ao liberar a transação do checkout legado expirado:', releaseError)
-        return Response.json({ error: 'A preferência expirou, mas a transação não pôde ser liberada.' }, { status: 500 })
+        console.error('Falha ao liberar a cobrança do checkout legado expirado:', releaseError)
+        return Response.json({ error: 'A preferência expirou, mas a cobrança não pôde ser liberada.' }, { status: 500 })
       }
       return Response.json({ status: released ? 'released' : 'state_changed' })
     } catch (error) {
@@ -304,8 +366,8 @@ Deno.serve(async (request) => {
   const now = new Date().toISOString()
   const { data: transactions, error: transactionsError } = await serviceClient
     .from('billing_transactions')
-    .select('id, amount_cents, metadata')
-    .eq('transaction_type', 'subscription')
+    .select('id, transaction_type, listing_id, amount_cents, metadata')
+    .in('transaction_type', ['subscription', 'individual_listing', 'individual_reactivation'])
     .eq('status', 'aguardando_confirmacao')
     .eq('payment_method', 'pix')
     .lte('metadata->>pix_expires_at', now)
@@ -421,7 +483,10 @@ Deno.serve(async (request) => {
       }
 
       if (['cancelled', 'canceled', 'rejected'].includes(String(payment.status))) {
-        const { data: markedExpired, error } = await serviceClient.rpc('mark_professional_subscription_pix_expired', {
+        const expirationFunction = transaction.transaction_type === 'subscription'
+          ? 'mark_professional_subscription_pix_expired'
+          : 'mark_individual_listing_pix_expired'
+        const { data: markedExpired, error } = await serviceClient.rpc(expirationFunction, {
           target_transaction_id: transaction.id,
           target_payment_id: paymentId,
           target_payment_status: payment.status,

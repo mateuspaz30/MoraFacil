@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const checkoutConfigurationVersion = 'payment-types-v2'
-const pixExpirationMinutes = 31
+const pixCodeLifetimeMinutes = 5
+const mercadoPagoPixExpirationMinutes = 31
 
 const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -482,7 +483,7 @@ Deno.serve(async (request) => {
       }
     }
 
-    const expiresAt = new Date(Date.now() + pixExpirationMinutes * 60 * 1000)
+    const expiresAt = new Date(Date.now() + mercadoPagoPixExpirationMinutes * 60 * 1000)
     let pixResponse: Response
     try {
       pixResponse = await fetch('https://api.mercadopago.com/v1/payments', {
@@ -526,7 +527,7 @@ Deno.serve(async (request) => {
       console.error('Mercado Pago retornou uma expiração Pix inválida.')
       return respond({ error: 'O Mercado Pago retornou um prazo Pix inválido.' }, 502)
     }
-    const paymentExpiresAt = parsedExpiration.toISOString()
+    const paymentExpiresAt = new Date(Date.now() + pixCodeLifetimeMinutes * 60 * 1000).toISOString()
     if (!pixPayment
       || !/^\d+$/.test(String(pixPayment.id))
       || pixPayment.external_reference !== transaction.id
