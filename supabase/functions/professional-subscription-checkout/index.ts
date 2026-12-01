@@ -501,7 +501,6 @@ Deno.serve(async (request) => {
       }
     }
 
-    const applicationExpiresAt = new Date(Date.now() + pixCodeLifetimeMinutes * 60 * 1000)
     const providerExpiresAt = new Date(Date.now() + mercadoPagoPixExpirationMinutes * 60 * 1000)
     let pixResponse: Response
     try {
@@ -558,7 +557,7 @@ Deno.serve(async (request) => {
       return respond({ error: 'O Pix foi criado para uma conta Mercado Pago inesperada.' }, 502)
     }
 
-    const paymentExpiresAt = applicationExpiresAt.toISOString()
+    const paymentExpiresAt = new Date(Date.now() + pixCodeLifetimeMinutes * 60 * 1000).toISOString()
     const { error: recordPixError } = await serviceClient.rpc('record_professional_subscription_pix_payment', {
       target_transaction_id: transaction.id,
       target_plan_id: planId,
