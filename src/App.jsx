@@ -496,17 +496,17 @@ function MapSearchFocus({ revision, listings, city }) {
     }
 
     if (positions.length === 1) {
-      map.flyTo(positions[0], 15, { animate: true, duration: 0.8 })
+      map.flyTo(positions[0], 13, { animate: true, duration: 0.8 })
       return
     }
 
     const bounds = L.latLngBounds(positions)
     if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
-      map.flyTo(positions[0], 15, { animate: true, duration: 0.8 })
+      map.flyTo(positions[0], 13, { animate: true, duration: 0.8 })
       return
     }
 
-    map.flyToBounds(bounds, { padding: [48, 48], maxZoom: 14, duration: 0.8 })
+    map.flyToBounds(bounds, { padding: [48, 48], maxZoom: 13, duration: 0.8 })
   }, [revision, listings, city, map])
 
   return null
