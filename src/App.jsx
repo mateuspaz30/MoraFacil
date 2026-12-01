@@ -5069,13 +5069,6 @@ function App() {
                           : 'Você voltou do checkout. Confira o status da cobrança na lista de anúncios; a confirmação pode levar alguns instantes.')}</p>
                   </div>
                 )}
-                {isCompanyDashboard && (
-                  <nav className="company-dashboard-quick-links" aria-label="Atalhos rápidos do Dashboard">
-                    <button type="button" onClick={() => openMyArea('listings')}><Building2 size={16} aria-hidden="true" />Gerenciar imóveis</button>
-                    <button type="button" onClick={() => openMyArea('public-profile')}><Pencil size={16} aria-hidden="true" />Editar perfil público</button>
-                    <button type="button" onClick={() => openMyArea('statistics')}><ChartNoAxesColumn size={16} aria-hidden="true" />Ver estatísticas completas</button>
-                  </nav>
-                )}
                 {isCompanyAccount && (isCompanyDashboard || visibleAccountSection === 'statistics') && (
                   <section className="company-period-filter" aria-label="Filtro de período das métricas">
                     <label className="company-period-select">
