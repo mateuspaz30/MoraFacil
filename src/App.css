@@ -11322,6 +11322,7 @@ dl.my-area-profile-grid > div {
   color: #102b50;
   font-size: clamp(1.15rem, 1.4vw, 1.42rem);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -11329,6 +11330,7 @@ dl.my-area-profile-grid > div {
   color: #405d80;
   font-size: 0.76rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .professional-subscription-plan-launch {
@@ -11543,6 +11545,9 @@ dl.my-area-profile-grid > div {
   .professional-subscription-usage-item { padding-left: 10px; }
   .professional-subscription-benefits { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .professional-subscription-benefits li:nth-child(4) { border-right: 0; }
+}
+
+@media (max-width: 720px) {
   .professional-subscription-plan-list { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
 }
 
@@ -11559,7 +11564,7 @@ dl.my-area-profile-grid > div {
   .professional-subscription-benefits li,
   .professional-subscription-benefits li:nth-child(4) { border-right: 1px solid #e4eaf1; }
   .professional-subscription-benefits li:nth-child(2n) { border-right: 0; }
-  .professional-subscription-plan-list,
+  .professional-subscription-plan-list { grid-template-columns: minmax(0, 1fr); }
   .professional-subscription-sidebar { grid-template-columns: minmax(0, 1fr); }
   .professional-subscription-support-card { grid-column: auto; }
   .professional-subscription-summary > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
