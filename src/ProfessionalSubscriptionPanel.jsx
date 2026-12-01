@@ -1,4 +1,14 @@
-import { Check, Clock3, CreditCard, Star } from 'lucide-react'
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  Clock3,
+  Crown,
+  Gem,
+  Headset,
+  Star,
+  UserRound,
+} from 'lucide-react'
 
 const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(new Date(value))
@@ -15,7 +25,7 @@ const subscriptionStatus = (subscription) => {
     || (subscription.current_period_ends_at && new Date(subscription.current_period_ends_at) <= new Date())) return 'Vencida'
   return ({
     inactive: 'Inativa',
-    pending_payment: 'Aguardando pagamento',
+    pending_payment: 'Pendente de pagamento',
     awaiting_confirmation: 'Aguardando confirmação',
     active: 'Ativa',
     cancelled: 'Cancelada',
@@ -23,6 +33,32 @@ const subscriptionStatus = (subscription) => {
 }
 
 const isActiveListing = (listing) => String(listing.status || '').trim().toLocaleLowerCase('pt-BR') === 'aprovado'
+
+const getUsagePercent = (count, limit) => {
+  if (!Number.isFinite(Number(limit)) || Number(limit) <= 0) return 0
+  return Math.min(100, Math.round((count / Number(limit)) * 100))
+}
+
+const getPlanDescription = (index) => [
+  'Ideal para quem está começando.',
+  'Para quem quer mais visibilidade.',
+  'Para grandes oportunidades.',
+][Math.min(index, 2)]
+
+const getPlanBenefits = (plan) => [
+  `Até ${plan.active_listing_limit} anúncios ativos`,
+  `Até ${plan.featured_listing_limit} ${plan.featured_listing_limit === 1 ? 'destaque' : 'destaques'}`,
+  `Validade de ${plan.validity_days} dias`,
+  plan.verified_badge ? 'Selo verificado incluído' : 'Selo verificado não incluído',
+  'Suporte prioritário',
+  plan.featured_listing_limit > 0 ? 'Maior visibilidade nos resultados' : 'Perfil profissional',
+]
+
+const statusTone = (subscription) => {
+  if (subscription?.status === 'active' && (!subscription.current_period_ends_at || new Date(subscription.current_period_ends_at) > new Date())) return 'active'
+  if (['pending_payment', 'awaiting_confirmation'].includes(subscription?.status)) return 'pending'
+  return 'inactive'
+}
 
 export default function ProfessionalSubscriptionPanel({
   subscription,
@@ -45,94 +81,193 @@ export default function ProfessionalSubscriptionPanel({
     ? Math.max(0, Math.ceil((new Date(endDate).getTime() - now) / 86400000))
     : null
   const paidPlans = plans.filter((plan) => plan.active && plan.plan_kind === 'paid')
+  const listingPercent = getUsagePercent(activeListingCount, displayPlan?.active_listing_limit)
+  const featuredPercent = getUsagePercent(featuredCount, displayPlan?.featured_listing_limit)
+  const statusLabel = subscriptionStatus(subscription)
+  const statusClass = statusTone(subscription)
+
+  const renderUsage = (label, count, limit, percent, Icon) => (
+    <div className="professional-subscription-usage-item">
+      <div className="professional-subscription-usage-heading">
+        <span>{label}</span>
+        <strong>{count} de {limit ?? '—'}</strong>
+      </div>
+      <div className="professional-subscription-progress-row">
+        <div
+          className="professional-subscription-progress"
+          role="progressbar"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <span style={{ width: `${percent}%` }} />
+        </div>
+        <span className="professional-subscription-progress-value">{percent}%</span>
+      </div>
+      <Icon className="professional-subscription-usage-icon" size={16} aria-hidden="true" />
+    </div>
+  )
 
   return (
     <section className="my-area-panel professional-subscription-panel" aria-labelledby="professional-subscription-title">
-      <div className="my-area-panel-heading">
-        <div>
-          <h2 id="professional-subscription-title">Assinatura e Planos</h2>
-          <p>Consulte seu plano, validade e uso dos limites da conta profissional.</p>
-        </div>
-      </div>
-
       {error && <p className="my-area-feedback error" role="alert">{error}</p>}
       {message && <p className="my-area-feedback" role="status">{message}</p>}
       {loading ? <p className="account-empty" role="status">Carregando assinatura e planos…</p> : (
-        <>
-          <div className="professional-subscription-overview">
-            <div><small>Plano atual</small><strong>{displayPlan?.name || 'Nenhum plano'}</strong></div>
-            <div><small>Status</small><strong>{subscriptionStatus(subscription)}</strong></div>
-            <div><small>Mensalidade atual</small><strong>{displayPlan ? formatPrice(displayPlan.monthly_price_cents) : '—'}</strong></div>
-            <div><small>Selo verificado</small><strong>{displayPlan?.verified_badge ? 'Incluído' : 'Não incluído'}</strong></div>
-            <div><small>Início do período</small><strong>{formatDate(subscription?.current_period_starts_at)}</strong></div>
-            <div><small>Vencimento</small><strong>{formatDate(endDate)}</strong></div>
-            <div><small>Dias restantes</small><strong>{daysRemaining == null ? '—' : daysRemaining}</strong></div>
-          </div>
+        <div className="professional-subscription-layout">
+          <main className="professional-subscription-main">
+            <header className="professional-subscription-heading">
+              <h2 id="professional-subscription-title">Assinatura e Planos</h2>
+              <p>Gerencie sua assinatura, acompanhe seus limites e escolha o plano ideal para o seu momento.</p>
+            </header>
 
-          <div className="professional-subscription-usage" aria-label="Uso dos limites do plano">
-            <div>
-              <span><CreditCard size={17} aria-hidden="true" />Anúncios ativos</span>
-              <strong>{activeListingCount} / {displayPlan?.active_listing_limit ?? '—'}</strong>
-            </div>
-            <div>
-              <span><Star size={17} aria-hidden="true" />Destaques ativos</span>
-              <strong>{featuredCount} / {displayPlan?.featured_listing_limit ?? '—'}</strong>
-            </div>
-          </div>
+            <section className="professional-subscription-current" aria-label="Plano atual e utilização">
+              <div className="professional-subscription-current-plan">
+                <span className="professional-subscription-current-icon" aria-hidden="true">
+                  {displayPlan?.account_type === 'imobiliaria' ? <Building2 size={26} /> : <UserRound size={26} />}
+                </span>
+                <div>
+                  <small>Plano atual</small>
+                  <strong>{displayPlan?.name || 'Nenhum plano'}</strong>
+                  <p className={statusClass}>{subscription?.status === 'active' && statusClass === 'active'
+                    ? 'Seu plano está ativo e funcionando normalmente.'
+                    : statusLabel}</p>
+                </div>
+              </div>
+              {renderUsage('Anúncios utilizados', activeListingCount, displayPlan?.active_listing_limit, listingPercent, Building2)}
+              {renderUsage('Destaques utilizados', featuredCount, displayPlan?.featured_listing_limit, featuredPercent, Star)}
+            </section>
 
-          {pendingPlan && subscription?.pending_plan_id && (
-            <p className="professional-subscription-pending">
-              <Clock3 size={17} aria-hidden="true" />
-              {pendingPlan.name} está aguardando confirmação de pagamento.
+            {pendingPlan && subscription?.pending_plan_id && (
+              <p className="professional-subscription-pending">
+                <Clock3 size={17} aria-hidden="true" />
+                {pendingPlan.name} está aguardando confirmação de pagamento. Os recursos do plano serão atualizados após a confirmação do Mercado Pago.
+              </p>
+            )}
+
+            <section className="professional-subscription-benefits-card" aria-labelledby="professional-subscription-benefits-title">
+              <div className="professional-subscription-section-heading">
+                <Gem size={27} aria-hidden="true" />
+                <div>
+                  <h3 id="professional-subscription-benefits-title">Benefícios do seu plano</h3>
+                  <p>Aproveite todos os recursos incluídos na sua assinatura.</p>
+                </div>
+              </div>
+              <ul className="professional-subscription-benefits">
+                {[
+                  displayPlan ? `Até ${displayPlan.active_listing_limit} anúncios ativos` : 'Anúncios conforme o limite do plano',
+                  displayPlan ? `${displayPlan.featured_listing_limit} ${displayPlan.featured_listing_limit === 1 ? 'destaque disponível' : 'destaques disponíveis'}` : 'Destaques conforme o plano',
+                  'Perfil profissional',
+                  displayPlan?.verified_badge ? 'Selo verificado' : 'Selo verificado não incluído',
+                  'Maior visibilidade nos resultados',
+                  'Suporte prioritário',
+                  'Ferramentas exclusivas',
+                ].map((benefit) => (
+                  <li key={benefit}><Check size={18} aria-hidden="true" /><span>{benefit}</span></li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="professional-subscription-plan-section" aria-labelledby="professional-subscription-plans-title">
+              <div className="professional-subscription-section-heading plans">
+                <div>
+                  <h3 id="professional-subscription-plans-title">Planos disponíveis</h3>
+                  <p>Escolha o plano ideal para o seu momento. Você pode alterar a qualquer momento.</p>
+                </div>
+              </div>
+              <div className="professional-subscription-plan-list">
+                {paidPlans.length ? paidPlans.map((plan, index) => {
+                  const isPending = subscription?.pending_plan_id === plan.id
+                  const isCurrent = subscription?.plan_id === plan.id
+                  const isActiveCurrentPlan = isCurrent && statusClass === 'active'
+                  const canCheckout = Number.isSafeInteger(plan.monthly_price_cents) && plan.monthly_price_cents > 0
+                  const actionLabel = isPending
+                    ? 'Retomar pagamento'
+                    : !subscription || ['inactive', 'cancelled', 'past_due', 'suspended'].includes(subscription.status)
+                      ? isCurrent ? 'Renovar plano' : 'Assinar plano'
+                      : isActiveCurrentPlan
+                        ? 'Plano atual'
+                        : 'Alterar plano'
+                  return (
+                    <article
+                      className={`professional-subscription-plan${isCurrent ? ' current' : ''}${index === 1 ? ' popular' : ''}`}
+                      key={plan.id}
+                    >
+                      {isCurrent && <span className="professional-subscription-plan-badge current">Seu plano</span>}
+                      {!isCurrent && index === 1 && <span className="professional-subscription-plan-badge popular">Mais popular</span>}
+                      <div className="professional-subscription-plan-content">
+                        <h4>{plan.name}</h4>
+                        <p className="professional-subscription-plan-description">{getPlanDescription(index)}</p>
+                        <strong className="professional-subscription-plan-price">
+                          {formatPrice(plan.monthly_price_cents)}<small> / mês</small>
+                        </strong>
+                        <p className="professional-subscription-plan-launch">lançamento/fundador</p>
+                        {plan.suggested_monthly_price_cents > plan.monthly_price_cents && (
+                          <p className="professional-subscription-suggested-price">
+                            Mensalidade sugerida: {formatPrice(plan.suggested_monthly_price_cents)}
+                          </p>
+                        )}
+                        <ul>
+                          {getPlanBenefits(plan).map((benefit) => (
+                            <li key={benefit}><Check size={17} aria-hidden="true" />{benefit}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canCheckout || isActiveCurrentPlan || savingPlanId === plan.id}
+                        onClick={() => onStartCheckout(plan)}
+                      >
+                        {savingPlanId === plan.id ? 'Preparando pagamento…' : canCheckout ? actionLabel : 'Preço a definir'}
+                      </button>
+                    </article>
+                  )
+                }) : <p className="account-empty">Os planos pagos serão disponibilizados após a configuração dos valores.</p>}
+              </div>
+            </section>
+            <p className="professional-subscription-note">
+              Pagamentos são processados pelo Mercado Pago. O plano e os anúncios só são atualizados após a confirmação segura do pagamento.
             </p>
-          )}
+          </main>
 
-          <div className="professional-subscription-plan-list">
-            <h3>Planos disponíveis</h3>
-            {paidPlans.length ? paidPlans.map((plan) => {
-              const isPending = subscription?.pending_plan_id === plan.id
-              const isCurrent = subscription?.plan_id === plan.id
-              const canCheckout = Number.isSafeInteger(plan.monthly_price_cents) && plan.monthly_price_cents > 0
-              const actionLabel = isPending
-                ? 'Retomar pagamento'
-                : !subscription || ['inactive', 'cancelled', 'past_due', 'suspended'].includes(subscription.status)
-                  ? 'Assinar plano'
-                  : isCurrent
-                    ? 'Renovar plano'
-                    : 'Alterar plano'
-              return (
-                <article className="professional-subscription-plan" key={plan.id}>
-                  <div>
-                    <small className="professional-subscription-plan-code">{plan.plan_code || plan.id}</small>
-                    <h4>{plan.name}</h4>
-                    <strong>{formatPrice(plan.monthly_price_cents)}<small> / mês · lançamento/fundador</small></strong>
-                    {plan.suggested_monthly_price_cents > plan.monthly_price_cents && (
-                      <p className="professional-subscription-suggested-price">
-                        Mensalidade sugerida: {formatPrice(plan.suggested_monthly_price_cents)}
-                      </p>
-                    )}
-                    <ul>
-                      <li><Check size={15} aria-hidden="true" />Até {plan.active_listing_limit} anúncios ativos</li>
-                      <li><Check size={15} aria-hidden="true" />Até {plan.featured_listing_limit} destaques</li>
-                      <li><Check size={15} aria-hidden="true" />Validade de {plan.validity_days} dias</li>
-                      <li><Check size={15} aria-hidden="true" />{plan.verified_badge ? 'Selo verificado incluído' : 'Sem selo verificado'}</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!canCheckout || savingPlanId === plan.id}
-                    onClick={() => onStartCheckout(plan)}
-                  >
-                    {savingPlanId === plan.id ? 'Preparando pagamento…' : canCheckout ? actionLabel : 'Preço a definir'}
-                  </button>
-                </article>
-              )
-            }) : <p className="account-empty">Os planos pagos serão disponibilizados após a configuração dos valores.</p>}
-          </div>
-          <p className="professional-subscription-note">
-            Pagamentos são processados pelo Mercado Pago. O plano e os anúncios só são atualizados após a confirmação segura do pagamento.
-          </p>
-        </>
+          <aside className="professional-subscription-sidebar" aria-label="Resumo da assinatura">
+            <section className="professional-subscription-sidebar-card">
+              <h3><UserRound size={24} aria-hidden="true" />Resumo da conta</h3>
+              <dl className="professional-subscription-summary">
+                <div><dt>Plano</dt><dd>{displayPlan?.name || 'Nenhum plano'}</dd></div>
+                <div><dt>Status</dt><dd className={`professional-subscription-status ${statusClass}`}><span aria-hidden="true" />{statusLabel}</dd></div>
+                <div><dt>Mensalidade</dt><dd>{displayPlan ? formatPrice(displayPlan.monthly_price_cents) : '—'}</dd></div>
+                <div><dt>Próxima renovação</dt><dd>{endDate ? formatDate(endDate) : '—'}</dd></div>
+                <div><dt>Dias restantes</dt><dd>{daysRemaining == null ? '—' : `${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}`}</dd></div>
+              </dl>
+            </section>
+
+            <section className="professional-subscription-sidebar-card">
+              <h3><Crown size={24} aria-hidden="true" />Benefícios da assinatura</h3>
+              <ul className="professional-subscription-sidebar-benefits">
+                {[
+                  displayPlan?.verified_badge ? 'Seu perfil com selo verificado' : 'Selo verificado não incluído neste plano',
+                  'Mais visibilidade nos resultados',
+                  'Suporte prioritário',
+                  'Ferramentas exclusivas',
+                  'Mais oportunidades de negócio',
+                ].map((benefit) => (
+                  <li key={benefit}><Check size={18} aria-hidden="true" /><span>{benefit}</span></li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="professional-subscription-support-card">
+              <span className="professional-subscription-support-icon" aria-hidden="true"><Headset size={29} /></span>
+              <h3>Dúvidas sobre os planos?</h3>
+              <p>Nossa equipe está pronta para te ajudar a escolher o melhor plano para o seu negócio.</p>
+              <button type="button" disabled title="Canal de suporte ainda não configurado.">
+                Falar com o suporte <ArrowRight size={18} aria-hidden="true" />
+              </button>
+              <small>Canal de suporte ainda não configurado.</small>
+            </section>
+          </aside>
+        </div>
       )}
     </section>
   )
