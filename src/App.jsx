@@ -214,13 +214,17 @@ const propertyTypeIcons = {
 const approvedSampleListings = sampleListings.map((listing) => ({ ...listing, status: 'aprovado' }))
 const defaultNeighborhoods = [...new Set(sampleListings.map((listing) => listing.neighborhood))]
   .sort((first, second) => first.localeCompare(second, 'pt-BR'))
-  .map((name) => ({ name, active: true }))
+  .map((name) => ({ name, city: 'Ipuã-SP', active: true }))
 const normalizeNeighborhoodName = (name) => String(name || '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
   .trim()
   .replace(/\s+/g, ' ')
   .toLocaleLowerCase('pt-BR')
+const listingCities = ['Ipuã-SP', 'Guaíra-SP']
+const getActiveNeighborhoodNames = (items, city) => items
+  .filter((neighborhood) => neighborhood.active && neighborhood.city === city)
+  .map((neighborhood) => neighborhood.name)
 const isApprovedListing = (listing) => ['aprovado', 'disponível', 'disponivel', 'ativo'].includes(String(listing.status || '').trim().toLocaleLowerCase('pt-BR'))
 
 const formatArea = (area) => `${Number.parseInt(area, 10) || 0} m²`
@@ -792,7 +796,10 @@ function App() {
   const [neighborhoodsStatus, setNeighborhoodsStatus] = useState(isSupabaseConfigured ? 'loading' : 'loaded')
   const [neighborhoodsError, setNeighborhoodsError] = useState('')
   const [neighborhoodDraft, setNeighborhoodDraft] = useState('')
+  const [neighborhoodCityDraft, setNeighborhoodCityDraft] = useState('')
   const [editingNeighborhoodName, setEditingNeighborhoodName] = useState(null)
+  const [editingNeighborhoodCity, setEditingNeighborhoodCity] = useState(null)
+  const [neighborhoodListFilterCity, setNeighborhoodListFilterCity] = useState('all')
   const [neighborhoodSaving, setNeighborhoodSaving] = useState(false)
   const [neighborhoodActionName, setNeighborhoodActionName] = useState(null)
   const [neighborhoodManagerError, setNeighborhoodManagerError] = useState('')
@@ -1041,24 +1048,25 @@ function App() {
     publicPublishedListings,
     userListings,
   ])
-  const activeNeighborhoodNames = neighborhoods
-    .filter((neighborhood) => neighborhood.active)
-    .map((neighborhood) => neighborhood.name)
+  const activeNeighborhoodNames = getActiveNeighborhoodNames(neighborhoods, announcement.city)
+  const activeSearchNeighborhoodNames = getActiveNeighborhoodNames(neighborhoods, draftFilters.search)
   const announcementNeighborhoodOptions = [
     ...activeNeighborhoodNames,
     ...(editingListingId && announcement.neighborhood && !activeNeighborhoodNames.includes(announcement.neighborhood)
+      && neighborhoods.some((item) => item.city === announcement.city && item.name === announcement.neighborhood)
       ? [announcement.neighborhood]
       : []),
   ]
   const updateNeighborhoodList = useCallback((nextNeighborhoods, renamedNeighborhood = null) => {
-    const availableNeighborhoods = new Set(nextNeighborhoods
-      .filter((neighborhood) => neighborhood.active)
-      .map((neighborhood) => neighborhood.name))
     const preserveAvailableFilter = (filters) => {
       let neighborhood = filters.neighborhood
-      if (renamedNeighborhood && neighborhood === renamedNeighborhood.from) {
+      if (renamedNeighborhood
+        && filters.search === renamedNeighborhood.fromCity
+        && neighborhood === renamedNeighborhood.from
+        && filters.search === renamedNeighborhood.toCity) {
         neighborhood = renamedNeighborhood.to
       }
+      const availableNeighborhoods = new Set(getActiveNeighborhoodNames(nextNeighborhoods, filters.search))
       return neighborhood === 'Qualquer bairro' || availableNeighborhoods.has(neighborhood)
         ? { ...filters, neighborhood }
         : { ...filters, neighborhood: 'Qualquer bairro' }
@@ -1245,17 +1253,18 @@ function App() {
       try {
         const { data, error } = await supabase
           .from('neighborhoods')
-          .select('name, active')
+          .select('name, city, active')
+          .order('city', { ascending: true })
           .order('name', { ascending: true })
 
         if (error) throw error
         if (!mounted) return
-        updateNeighborhoodList((data || []).map((item) => ({ name: item.name, active: item.active })))
+        updateNeighborhoodList((data || []).map((item) => ({ name: item.name, city: item.city, active: item.active })))
         setNeighborhoodsStatus('loaded')
       } catch (error) {
         console.error('Falha ao carregar os bairros cadastrados:', error)
         if (!mounted) return
-        setNeighborhoodsError(`Não foi possível carregar os bairros. Execute supabase/migrations/20261010_create_managed_neighborhoods.sql no Supabase. Detalhe: ${error.message}`)
+        setNeighborhoodsError(`Não foi possível carregar os bairros. Execute supabase/migrations/20261217_neighborhoods_by_city.sql no Supabase. Detalhe: ${error.message}`)
         setNeighborhoodsStatus('error')
       }
     }
@@ -1869,7 +1878,7 @@ function App() {
       area: String(listing.area || '').replace(/\D/g, ''),
     } : {
       ...emptyAnnouncement,
-      neighborhood: activeNeighborhoodNames[0] || '',
+      neighborhood: getActiveNeighborhoodNames(neighborhoods, emptyAnnouncement.city)[0] || '',
     })
     const listingPhotos = listing?.images?.length
       ? listing.images.map((url, index) => ({ url, name: `Foto ${index + 1}` }))
@@ -1977,7 +1986,12 @@ function App() {
   }
 
   const updateAnnouncementAddressField = (field, value) => {
-    setAnnouncement((current) => ({ ...current, [field]: value, address: '' }))
+    setAnnouncement((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === 'city' && current.city !== value ? { neighborhood: '' } : {}),
+      address: '',
+    }))
     setLocationConfirmed(false)
     setAddressMessage('')
   }
@@ -1996,14 +2010,15 @@ function App() {
         return
       }
       const city = data.localidade === 'Guaíra' ? 'Guaíra-SP' : 'Ipuã-SP'
-      const cepNeighborhood = activeNeighborhoodNames.find((name) => (
+      const cityNeighborhoodNames = getActiveNeighborhoodNames(neighborhoods, city)
+      const cepNeighborhood = cityNeighborhoodNames.find((name) => (
         normalizeNeighborhoodName(name) === normalizeNeighborhoodName(data.bairro)
       ))
       setAnnouncement((current) => ({
         ...current,
         city,
         street: data.logradouro || current.street,
-        neighborhood: cepNeighborhood || current.neighborhood,
+        neighborhood: cepNeighborhood || (current.city === city ? current.neighborhood : ''),
       }))
       setAddressMessage(data.bairro && !cepNeighborhood
         ? `O CEP retornou “${data.bairro}”, que não está cadastrado como bairro ativo. Selecione um bairro da lista.`
@@ -2071,7 +2086,9 @@ function App() {
     event.preventDefault()
     if (announcementSubmitting) return
     setAnnouncementError('')
-    const selectedNeighborhood = neighborhoods.find((item) => item.name === announcement.neighborhood)
+    const selectedNeighborhood = neighborhoods.find((item) => (
+      item.name === announcement.neighborhood && item.city === announcement.city
+    ))
     if (!selectedNeighborhood || (!selectedNeighborhood.active && !editingListingId)) {
       setAnnouncementError('Selecione um bairro cadastrado e ativo antes de continuar.')
       return
@@ -2206,15 +2223,21 @@ function App() {
   const saveNeighborhood = async (event) => {
     event.preventDefault()
     const name = neighborhoodDraft.trim().replace(/\s+/g, ' ')
+    const city = neighborhoodCityDraft
     if (!name) {
       setNeighborhoodManagerError('Informe o nome do bairro.')
       return
     }
+    if (!listingCities.includes(city)) {
+      setNeighborhoodManagerError('Selecione uma cidade para o bairro.')
+      return
+    }
     if (neighborhoods.some((item) => (
-      item.name !== editingNeighborhoodName
+      (item.name !== editingNeighborhoodName || item.city !== editingNeighborhoodCity)
+      && item.city === city
       && normalizeNeighborhoodName(item.name) === normalizeNeighborhoodName(name)
     ))) {
-      setNeighborhoodManagerError('Já existe um bairro com esse nome.')
+      setNeighborhoodManagerError('Já existe um bairro com esse nome nesta cidade.')
       return
     }
 
@@ -2223,24 +2246,33 @@ function App() {
     setNeighborhoodManagerMessage('')
     try {
       const query = editingNeighborhoodName
-        ? supabase.from('neighborhoods').update({ name }).eq('name', editingNeighborhoodName)
-        : supabase.from('neighborhoods').insert({ name, active: true })
-      const { data, error } = await query.select('name, active').single()
+        ? supabase.from('neighborhoods').update({ name, city }).eq('name', editingNeighborhoodName).eq('city', editingNeighborhoodCity)
+        : supabase.from('neighborhoods').insert({ name, city, active: true })
+      const { data, error } = await query.select('name, city, active').single()
       if (error) throw error
 
-      const nextNeighborhoods = [...neighborhoods.filter((item) => item.name !== editingNeighborhoodName), data]
-        .sort((first, second) => first.name.localeCompare(second.name, 'pt-BR'))
+      const nextNeighborhoods = [...neighborhoods.filter((item) => (
+        item.name !== editingNeighborhoodName || item.city !== editingNeighborhoodCity
+      )), data]
+        .sort((first, second) => first.city.localeCompare(second.city, 'pt-BR') || first.name.localeCompare(second.name, 'pt-BR'))
       updateNeighborhoodList(nextNeighborhoods, editingNeighborhoodName ? {
         from: editingNeighborhoodName,
+        fromCity: editingNeighborhoodCity,
         to: data.name,
+        toCity: data.city,
       } : null)
       if (editingNeighborhoodName) {
         const previousName = editingNeighborhoodName
-        setAnnouncement((current) => current.neighborhood === previousName ? { ...current, neighborhood: data.name } : current)
+        const previousCity = editingNeighborhoodCity
+        setAnnouncement((current) => current.neighborhood === previousName && current.city === previousCity
+          ? { ...current, neighborhood: data.name, city: data.city }
+          : current)
       }
       setNeighborhoodDraft('')
+      setNeighborhoodCityDraft('')
       setEditingNeighborhoodName(null)
-      setNeighborhoodManagerMessage(`Bairro “${data.name}” salvo.`)
+      setEditingNeighborhoodCity(null)
+      setNeighborhoodManagerMessage(`Bairro “${data.name}” salvo em ${data.city}.`)
     } catch (error) {
       console.error('Falha ao salvar bairro:', error)
       setNeighborhoodManagerError(`Não foi possível salvar o bairro. ${error.message}`)
@@ -2250,7 +2282,8 @@ function App() {
   }
 
   const toggleNeighborhood = async (neighborhood) => {
-    setNeighborhoodActionName(neighborhood.name)
+    const actionId = `${neighborhood.city}:${neighborhood.name}`
+    setNeighborhoodActionName(actionId)
     setNeighborhoodManagerError('')
     setNeighborhoodManagerMessage('')
     try {
@@ -2258,14 +2291,15 @@ function App() {
         .from('neighborhoods')
         .update({ active: !neighborhood.active })
         .eq('name', neighborhood.name)
-        .select('name, active')
+        .eq('city', neighborhood.city)
+        .select('name, city, active')
         .single()
       if (error) throw error
-      updateNeighborhoodList(neighborhoods.map((item) => item.name === data.name ? data : item))
-      if (!data.active && announcement.neighborhood === data.name && !editingListingId) {
+      updateNeighborhoodList(neighborhoods.map((item) => item.name === data.name && item.city === data.city ? data : item))
+      if (!data.active && announcement.neighborhood === data.name && announcement.city === data.city && !editingListingId) {
         setAnnouncement((current) => ({
           ...current,
-          neighborhood: activeNeighborhoodNames.find((name) => name !== data.name) || '',
+          neighborhood: getActiveNeighborhoodNames(neighborhoods, data.city).find((name) => name !== data.name) || '',
         }))
       }
       setNeighborhoodManagerMessage(`Bairro “${data.name}” ${data.active ? 'ativado' : 'desativado'}.`)
@@ -5114,6 +5148,7 @@ function App() {
                     validityNow={listingValidityNow}
                     listingsError={adminListingsError}
                     neighborhoods={neighborhoods}
+                    listingCities={listingCities}
                     users={adminUsers}
                     currentUserId={authUser.id}
                     usersLoading={adminUsersLoading}
@@ -5155,16 +5190,25 @@ function App() {
                     neighborhoodsStatus={neighborhoodsStatus}
                     moderationMessage={moderationMessage}
                     moderationError={moderationError}
+                    neighborhoodCityDraft={neighborhoodCityDraft}
+                    neighborhoodListFilterCity={neighborhoodListFilterCity}
                     onNeighborhoodDraftChange={setNeighborhoodDraft}
+                    onNeighborhoodCityDraftChange={setNeighborhoodCityDraft}
+                    onNeighborhoodListFilterCityChange={setNeighborhoodListFilterCity}
                     onNewNeighborhood={() => {
                       setEditingNeighborhoodName(null)
+                      setEditingNeighborhoodCity(null)
                       setNeighborhoodDraft('')
+                      setNeighborhoodCityDraft('')
                       setNeighborhoodManagerError('')
                       setNeighborhoodManagerMessage('')
                     }}
                     onEditNeighborhood={(neighborhood) => {
                       setEditingNeighborhoodName(neighborhood.name)
+                      setEditingNeighborhoodCity(neighborhood.city)
                       setNeighborhoodDraft(neighborhood.name)
+                      setNeighborhoodCityDraft(neighborhood.city)
+                      setNeighborhoodListFilterCity(neighborhood.city)
                       setNeighborhoodManagerError('')
                       setNeighborhoodManagerMessage('')
                     }}
@@ -5587,24 +5631,39 @@ function App() {
                   <label htmlFor="neighborhood-name">{editingNeighborhoodName ? 'Editar bairro' : 'Novo bairro'}</label>
                   <div>
                     <input id="neighborhood-name" value={neighborhoodDraft} onChange={(event) => setNeighborhoodDraft(event.target.value)} placeholder="Nome do bairro" maxLength={100} required />
+                    <label className="neighborhood-city-field" htmlFor="neighborhood-city">
+                      Cidade <i>*</i>
+                      <select id="neighborhood-city" value={neighborhoodCityDraft} onChange={(event) => setNeighborhoodCityDraft(event.target.value)} required>
+                        <option value="">Selecione a cidade</option>
+                        {listingCities.map((city) => <option value={city} key={city}>{city}</option>)}
+                      </select>
+                    </label>
                     <button type="submit" disabled={neighborhoodSaving || neighborhoodsStatus !== 'loaded'}>{neighborhoodSaving ? 'Salvando…' : editingNeighborhoodName ? 'Salvar alterações' : 'Adicionar bairro'}</button>
-                    {editingNeighborhoodName && <button type="button" className="neighborhood-cancel" onClick={() => { setEditingNeighborhoodName(null); setNeighborhoodDraft('') }}>Cancelar</button>}
+                    {editingNeighborhoodName && <button type="button" className="neighborhood-cancel" onClick={() => { setEditingNeighborhoodName(null); setEditingNeighborhoodCity(null); setNeighborhoodDraft(''); setNeighborhoodCityDraft('') }}>Cancelar</button>}
                   </div>
                 </form>
                 {neighborhoodManagerError && <p className="neighborhood-manager-feedback error" role="alert">{neighborhoodManagerError}</p>}
                 {neighborhoodManagerMessage && <p className="neighborhood-manager-feedback" role="status">{neighborhoodManagerMessage}</p>}
                 {neighborhoodsError && <p className="neighborhood-manager-feedback error" role="alert">{neighborhoodsError}</p>}
+                <label className="admin-neighborhood-city-filter">
+                  <span>Filtrar por cidade</span>
+                  <select value={neighborhoodListFilterCity} onChange={(event) => setNeighborhoodListFilterCity(event.target.value)}>
+                    <option value="all">Todas as cidades</option>
+                    {listingCities.map((city) => <option value={city} key={city}>{city}</option>)}
+                  </select>
+                </label>
                 {neighborhoodsStatus === 'loading' ? <p className="account-empty">Carregando bairros…</p> : neighborhoodsStatus === 'error' ? null : neighborhoods.length === 0 ? <p className="account-empty">Nenhum bairro cadastrado.</p> : (
                   <div className="neighborhood-manager-list">
-                    {neighborhoods.map((neighborhood) => (
-                      <article className={`neighborhood-manager-item${neighborhood.active ? '' : ' inactive'}`} key={neighborhood.name}>
-                        <div><strong>{neighborhood.name}</strong><span>{neighborhood.active ? 'Ativo' : 'Inativo'}</span></div>
+                    {neighborhoods.filter((neighborhood) => neighborhoodListFilterCity === 'all' || neighborhood.city === neighborhoodListFilterCity).map((neighborhood) => (
+                      <article className={`neighborhood-manager-item${neighborhood.active ? '' : ' inactive'}`} key={`${neighborhood.city}:${neighborhood.name}`}>
+                        <div><strong>{neighborhood.name}</strong><span>{neighborhood.city} · {neighborhood.active ? 'Ativo' : 'Inativo'}</span></div>
                         <div className="neighborhood-manager-actions">
-                          <button type="button" onClick={() => { setEditingNeighborhoodName(neighborhood.name); setNeighborhoodDraft(neighborhood.name); setNeighborhoodManagerError(''); setNeighborhoodManagerMessage('') }}>Editar</button>
-                          <button type="button" disabled={neighborhoodActionName === neighborhood.name} onClick={() => toggleNeighborhood(neighborhood)}>{neighborhoodActionName === neighborhood.name ? 'Aguarde…' : neighborhood.active ? 'Desativar' : 'Ativar'}</button>
+                          <button type="button" onClick={() => { setEditingNeighborhoodName(neighborhood.name); setEditingNeighborhoodCity(neighborhood.city); setNeighborhoodDraft(neighborhood.name); setNeighborhoodCityDraft(neighborhood.city); setNeighborhoodListFilterCity(neighborhood.city); setNeighborhoodManagerError(''); setNeighborhoodManagerMessage('') }}>Editar</button>
+                          <button type="button" disabled={neighborhoodActionName === `${neighborhood.city}:${neighborhood.name}`} onClick={() => toggleNeighborhood(neighborhood)}>{neighborhoodActionName === `${neighborhood.city}:${neighborhood.name}` ? 'Aguarde…' : neighborhood.active ? 'Desativar' : 'Ativar'}</button>
                         </div>
                       </article>
                     ))}
+                    {!neighborhoods.some((neighborhood) => neighborhoodListFilterCity === 'all' || neighborhood.city === neighborhoodListFilterCity) && <p className="account-empty">Nenhum bairro cadastrado para esta cidade.</p>}
                   </div>
                 )}
               </section>
@@ -6046,10 +6105,16 @@ function App() {
           id="search-location"
           label="Cidade"
           value={draftFilters.search}
-          options={['Ipuã-SP', 'Guaíra-SP']}
+          options={listingCities}
           emphasized
           icon="pin"
-          onChange={(search) => setDraftFilters({ ...draftFilters, search })}
+          onChange={(search) => setDraftFilters((filters) => ({
+            ...filters,
+            search,
+            neighborhood: getActiveNeighborhoodNames(neighborhoods, search).includes(filters.neighborhood)
+              ? filters.neighborhood
+              : 'Qualquer bairro',
+          }))}
         />
         <FilterSelect
           id="search-type"
@@ -6063,7 +6128,7 @@ function App() {
           id="search-neighborhood"
           label="Bairro"
           value={draftFilters.neighborhood}
-          options={['Qualquer bairro', ...activeNeighborhoodNames]}
+          options={['Qualquer bairro', ...activeSearchNeighborhoodNames]}
           icon="pin"
           onChange={(neighborhood) => setDraftFilters({ ...draftFilters, neighborhood })}
         />
@@ -6219,11 +6284,11 @@ function App() {
               <section className="announcement-step-panel">
                 <div className="announcement-step-heading"><span>3</span><div><h3>Endereço</h3><p>Informe o endereço completo do imóvel.</p></div></div>
                 <div className="announcement-fields announcement-fields-address">
-                  <div className="form-group"><label htmlFor="city">Cidade <i>*</i></label><select id="city" name="city" value={announcement.city} onChange={(event) => { const city = event.target.value; updateAnnouncementAddressField('city', city); const coordinates = cityCoordinates[city] || mapCenter; setAnnouncementCoordinates(coordinates); setAnnouncementMapFocus({ coordinates, zoom: 14 }) }} required><option>Ipuã-SP</option><option>Guaíra-SP</option></select></div>
+                  <div className="form-group"><label htmlFor="city">Cidade <i>*</i></label><select id="city" name="city" value={announcement.city} onChange={(event) => { const city = event.target.value; updateAnnouncementAddressField('city', city); const coordinates = cityCoordinates[city] || mapCenter; setAnnouncementCoordinates(coordinates); setAnnouncementMapFocus({ coordinates, zoom: 14 }) }} required>{listingCities.map((city) => <option key={city} value={city}>{city}</option>)}</select></div>
                   <div className="form-group"><label htmlFor="cep">CEP <i>*</i></label><input id="cep" name="cep" inputMode="numeric" value={announcement.cep} onChange={(event) => updateAnnouncementAddressField('cep', event.target.value.replace(/\D/g, '').slice(0, 8))} onBlur={lookupCep} placeholder="Ex.: 14610-000" required /></div>
                   <div className="form-group field-street"><label htmlFor="street">Rua <i>*</i></label><input id="street" name="street" value={announcement.street} onChange={(event) => updateAnnouncementAddressField('street', event.target.value)} placeholder="Ex.: Rua das Flores" required /></div>
                   <div className="form-group"><label htmlFor="number">Número <i>*</i></label><input id="number" name="number" value={announcement.number} onChange={(event) => updateAnnouncementAddressField('number', event.target.value)} placeholder="Ex.: 123" required /></div>
-                  <div className="form-group"><label htmlFor="neighborhood">Bairro <i>*</i></label><select id="neighborhood" name="neighborhood" value={announcement.neighborhood} onChange={(event) => setAnnouncement({ ...announcement, neighborhood: event.target.value })} required disabled={neighborhoodsStatus !== 'loaded' || (!editingListingId && activeNeighborhoodNames.length === 0)}><option value="" disabled>Selecione um bairro</option>{announcementNeighborhoodOptions.map((name) => <option key={name} value={name}>{name}{!activeNeighborhoodNames.includes(name) ? ' (inativo; anúncio existente)' : ''}</option>)}</select>{neighborhoodsStatus === 'loading' && <small className="announcement-field-message">Carregando bairros cadastrados...</small>}{neighborhoodsError && <small className="announcement-field-message">{neighborhoodsError}</small>}</div>
+                  <div className="form-group"><label htmlFor="neighborhood">Bairro <i>*</i></label><select id="neighborhood" name="neighborhood" value={announcement.neighborhood} onChange={(event) => setAnnouncement((current) => ({ ...current, neighborhood: event.target.value }))} required disabled={neighborhoodsStatus !== 'loaded' || (!editingListingId && activeNeighborhoodNames.length === 0)}><option value="" disabled>Selecione um bairro</option>{announcementNeighborhoodOptions.map((name) => <option key={name} value={name}>{name}{!activeNeighborhoodNames.includes(name) ? ' (inativo; anúncio existente)' : ''}</option>)}</select>{neighborhoodsStatus === 'loading' && <small className="announcement-field-message">Carregando bairros cadastrados...</small>}{neighborhoodsError && <small className="announcement-field-message">{neighborhoodsError}</small>}</div>
                 </div>
                 <small className="announcement-address-message" role="status">{addressLoading ? 'Consultando CEP...' : addressMessage || 'O endereço será preenchido quando disponível.'}</small>
               </section>

@@ -335,6 +335,9 @@ export default function AdminPanel({
   validityNow,
   moderationError,
   neighborhoodDraft,
+  neighborhoodCityDraft,
+  neighborhoodListFilterCity,
+  listingCities,
   editingNeighborhoodName,
   neighborhoodSaving,
   neighborhoodActionName,
@@ -344,6 +347,8 @@ export default function AdminPanel({
   neighborhoodsStatus,
   moderationMessage,
   onNeighborhoodDraftChange,
+  onNeighborhoodCityDraftChange,
+  onNeighborhoodListFilterCityChange,
   onNewNeighborhood,
   onEditNeighborhood,
   onSaveNeighborhood,
@@ -363,6 +368,9 @@ export default function AdminPanel({
   const expired = listings.filter((listing) => statusKey(listing, validityNow) === 'expired')
   const rejected = listings.filter((listing) => statusKey(listing, validityNow) === 'rejected')
   const activeNeighborhoods = neighborhoods.filter((neighborhood) => neighborhood.active)
+  const visibleNeighborhoods = neighborhoodListFilterCity === 'all'
+    ? neighborhoods
+    : neighborhoods.filter((neighborhood) => neighborhood.city === neighborhoodListFilterCity)
   const realtors = users.filter((user) => user.userType === 'corretor')
   const agencies = users.filter((user) => user.userType === 'imobiliaria')
   const featured = listings
@@ -526,21 +534,40 @@ export default function AdminPanel({
           <header className="admin-section-heading"><div><h2>Gerenciar Bairros</h2><p>Cadastre, edite e altere a disponibilidade dos bairros.</p></div><button type="button" className="my-area-edit-button" onClick={onNewNeighborhood}><Plus size={17} />Novo Bairro</button></header>
           <form className="neighborhood-manager-form admin-neighborhood-form" onSubmit={onSaveNeighborhood}>
             <label htmlFor="admin-neighborhood-name">{editingNeighborhoodName ? 'Editar bairro' : 'Novo bairro'}</label>
-            <div><input id="admin-neighborhood-name" value={neighborhoodDraft} onChange={(event) => onNeighborhoodDraftChange(event.target.value)} placeholder="Nome do bairro" maxLength={100} required /><button type="submit" disabled={neighborhoodSaving || neighborhoodsStatus !== 'loaded'}>{neighborhoodSaving ? 'Salvando…' : editingNeighborhoodName ? 'Salvar alterações' : 'Adicionar bairro'}</button>{editingNeighborhoodName && <button type="button" className="neighborhood-cancel" onClick={onNewNeighborhood}>Cancelar</button>}</div>
+            <div>
+              <input id="admin-neighborhood-name" value={neighborhoodDraft} onChange={(event) => onNeighborhoodDraftChange(event.target.value)} placeholder="Nome do bairro" maxLength={100} required />
+              <label className="neighborhood-city-field" htmlFor="admin-neighborhood-city">
+                Cidade <i>*</i>
+                <select id="admin-neighborhood-city" value={neighborhoodCityDraft} onChange={(event) => onNeighborhoodCityDraftChange(event.target.value)} required>
+                  <option value="">Selecione a cidade</option>
+                  {listingCities.map((city) => <option value={city} key={city}>{city}</option>)}
+                </select>
+              </label>
+              <button type="submit" disabled={neighborhoodSaving || neighborhoodsStatus !== 'loaded'}>{neighborhoodSaving ? 'Salvando…' : editingNeighborhoodName ? 'Salvar alterações' : 'Adicionar bairro'}</button>
+              {editingNeighborhoodName && <button type="button" className="neighborhood-cancel" onClick={onNewNeighborhood}>Cancelar</button>}
+            </div>
           </form>
           {neighborhoodError && <p className="my-area-feedback error" role="alert">{neighborhoodError}</p>}
           {neighborhoodMessage && <p className="my-area-feedback" role="status">{neighborhoodMessage}</p>}
           {neighborhoodsError && <p className="my-area-feedback error" role="alert">{neighborhoodsError}</p>}
+          <label className="admin-neighborhood-city-filter">
+            <span>Filtrar por cidade</span>
+            <select value={neighborhoodListFilterCity} onChange={(event) => onNeighborhoodListFilterCityChange(event.target.value)}>
+              <option value="all">Todas as cidades</option>
+              {listingCities.map((city) => <option value={city} key={city}>{city}</option>)}
+            </select>
+          </label>
           <div className="admin-table-scroll">
             <table className="my-area-listings-table admin-data-table">
-              <thead><tr><th>Nome</th><th>Status</th><th>Anúncios</th><th>Ações</th></tr></thead>
-              <tbody>{neighborhoods.map((neighborhood) => {
-                const listingCount = listings.filter((listing) => listing.neighborhood === neighborhood.name).length
-                return <tr key={neighborhood.name}><td>{neighborhood.name}</td><td><span className={`admin-neighborhood-state${neighborhood.active ? ' active' : ''}`}>{neighborhood.active ? 'Ativo' : 'Inativo'}</span></td><td>{listingCount}</td><td className="admin-table-actions"><button type="button" onClick={() => onEditNeighborhood(neighborhood)}><Pencil size={15} />Editar</button><button type="button" disabled={neighborhoodActionName === neighborhood.name} onClick={() => onToggleNeighborhood(neighborhood)}>{neighborhood.active ? <X size={15} /> : <Check size={15} />}{neighborhood.active ? 'Desativar' : 'Ativar'}</button></td></tr>
+              <thead><tr><th>Nome</th><th>Cidade</th><th>Status</th><th>Anúncios</th><th>Ações</th></tr></thead>
+              <tbody>{visibleNeighborhoods.map((neighborhood) => {
+                const listingCount = listings.filter((listing) => listing.neighborhood === neighborhood.name && listing.city === neighborhood.city).length
+                const actionId = `${neighborhood.city}:${neighborhood.name}`
+                return <tr key={actionId}><td>{neighborhood.name}</td><td>{neighborhood.city}</td><td><span className={`admin-neighborhood-state${neighborhood.active ? ' active' : ''}`}>{neighborhood.active ? 'Ativo' : 'Inativo'}</span></td><td>{listingCount}</td><td className="admin-table-actions"><button type="button" onClick={() => onEditNeighborhood(neighborhood)}><Pencil size={15} />Editar</button><button type="button" disabled={neighborhoodActionName === actionId} onClick={() => onToggleNeighborhood(neighborhood)}>{neighborhood.active ? <X size={15} /> : <Check size={15} />}{neighborhood.active ? 'Desativar' : 'Ativar'}</button></td></tr>
               })}</tbody>
             </table>
           </div>
-          {!neighborhoods.length && <p className="account-empty">Nenhum bairro cadastrado.</p>}
+          {!visibleNeighborhoods.length && <p className="account-empty">Nenhum bairro cadastrado para esta cidade.</p>}
         </section>
       )}
 

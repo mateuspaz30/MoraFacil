@@ -580,9 +580,11 @@ after insert on auth.users
 for each row execute function public.create_user_profile();
 
 create table if not exists public.neighborhoods (
-  name text primary key check (name = btrim(name) and char_length(name) > 0),
+  name text not null check (name = btrim(name) and char_length(name) > 0),
+  city text not null,
   active boolean not null default true,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  primary key (city, name)
 );
 
 create or replace function public.normalize_neighborhood_name(value text)
@@ -600,17 +602,17 @@ as $$
   );
 $$;
 
-create unique index if not exists neighborhoods_normalized_name_uidx
-  on public.neighborhoods (public.normalize_neighborhood_name(name));
+create unique index if not exists neighborhoods_normalized_name_by_city_uidx
+  on public.neighborhoods (city, public.normalize_neighborhood_name(name));
 
-insert into public.neighborhoods (name)
+insert into public.neighborhoods (name, city)
 values
-  ('Centro'),
-  ('Jardim das Flores'),
-  ('Jardim Primavera'),
-  ('Residencial Santana'),
-  ('Vila Nova'),
-  ('Zona Norte')
+  ('Centro', 'Ipuã-SP'),
+  ('Jardim das Flores', 'Ipuã-SP'),
+  ('Jardim Primavera', 'Ipuã-SP'),
+  ('Residencial Santana', 'Ipuã-SP'),
+  ('Vila Nova', 'Ipuã-SP'),
+  ('Zona Norte', 'Ipuã-SP')
 on conflict do nothing;
 
 create table public.listings (
@@ -637,7 +639,7 @@ create table public.listings (
   cep text,
   number text,
   street text,
-  neighborhood text not null references public.neighborhoods(name) on update cascade on delete restrict,
+  neighborhood text not null,
   address text not null,
   description text not null,
   image text,
@@ -648,7 +650,12 @@ create table public.listings (
   longitude double precision not null,
   visualizacoes integer not null default 0 check (visualizacoes >= 0),
   whatsapp_clicks integer not null default 0 check (whatsapp_clicks >= 0),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint listings_neighborhood_city_fkey
+    foreign key (city, neighborhood)
+    references public.neighborhoods (city, name)
+    on update cascade
+    on delete restrict
 );
 
 create index if not exists listings_status_created_at_idx
@@ -923,17 +930,33 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if tg_op = 'UPDATE' and new.neighborhood is not distinct from old.neighborhood then
+  if tg_op = 'UPDATE' and new.city is not distinct from old.city
+    and new.neighborhood is not distinct from old.neighborhood then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE'
+    and not exists (
+      select 1
+      from public.neighborhoods
+      where city = old.city and name = old.neighborhood
+    )
+    and exists (
+      select 1
+      from public.neighborhoods
+      where city = new.city and name = new.neighborhood
+    ) then
     return new;
   end if;
 
   if not exists (
     select 1
     from public.neighborhoods
-    where name = new.neighborhood
+    where city = new.city
+      and name = new.neighborhood
       and active
   ) then
-    raise exception 'O bairro selecionado não está cadastrado ou está inativo.'
+    raise exception 'O bairro selecionado não está cadastrado ou está inativo para esta cidade.'
       using errcode = '23514';
   end if;
 

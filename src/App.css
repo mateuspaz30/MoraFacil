@@ -3684,7 +3684,8 @@
   gap: 8px;
 }
 
-.neighborhood-manager-form input {
+.neighborhood-manager-form input,
+.neighborhood-manager-form select {
   min-width: min(260px, 100%);
   flex: 1;
   border: 1px solid #9bb3c8;
@@ -11924,6 +11925,60 @@ dl.my-area-profile-grid > div {
   min-height: 40px;
   border-color: #d8e2ed;
   color: #173a60;
+}
+
+.admin-neighborhood-form select,
+.admin-neighborhood-city-filter select {
+  min-height: 40px;
+  border: 1px solid #d8e2ed;
+  border-radius: 8px;
+  padding: 8px 11px;
+  background: #fff;
+  color: #173a60;
+  font: inherit;
+}
+
+.neighborhood-city-field {
+  display: grid;
+  flex: 0 1 220px;
+  gap: 4px;
+  min-width: min(220px, 100%);
+  align-content: center;
+  color: #d8eafb;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.neighborhood-city-field select,
+.admin-neighborhood-form .neighborhood-city-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #d8e2ed;
+  border-radius: 8px;
+  padding: 8px 11px;
+  background: #fff;
+  color: #173a60;
+  font: inherit;
+}
+
+.admin-neighborhood-form .neighborhood-city-field {
+  color: #173a60;
+}
+
+.admin-neighborhood-city-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+  color: #173a60;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.neighborhood-manager .admin-neighborhood-city-filter {
+  color: #d8eafb;
 }
 
 .admin-neighborhood-form button {
