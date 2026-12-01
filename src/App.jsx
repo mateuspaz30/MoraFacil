@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, Clock3, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, Ruler, Search, Settings2, Share2, Shield, Store, Tag, Trash2, User } from 'lucide-react'
@@ -474,6 +474,44 @@ function MapResizeObserver({ fullscreen }) {
   return null
 }
 
+function MapSearchFocus({ revision, listings, city }) {
+  const map = useMap()
+
+  useEffect(() => {
+    const positions = listings.flatMap((listing) => {
+      const coordinates = listing.coordinates
+      if (!Array.isArray(coordinates) || coordinates[0] == null || coordinates[1] == null) return []
+
+      const latitude = Number(coordinates[0])
+      const longitude = Number(coordinates[1])
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+        || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return []
+
+      return [[latitude, longitude]]
+    })
+
+    if (positions.length === 0) {
+      map.flyTo(cityCoordinates[city] || mapCenter, 13, { animate: true, duration: 0.8 })
+      return
+    }
+
+    if (positions.length === 1) {
+      map.flyTo(positions[0], 16, { animate: true, duration: 0.8 })
+      return
+    }
+
+    const bounds = L.latLngBounds(positions)
+    if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+      map.flyTo(positions[0], 16, { animate: true, duration: 0.8 })
+      return
+    }
+
+    map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 15, duration: 0.8 })
+  }, [revision, listings, city, map])
+
+  return null
+}
+
 function MapLayerSelector() {
   const map = useMap()
   const [selectedLayer, setSelectedLayer] = useState('satellite-streets')
@@ -874,6 +912,7 @@ function App() {
     neighborhood: 'Qualquer bairro',
   })
   const [appliedFilters, setAppliedFilters] = useState(draftFilters)
+  const [mapSearchRevision, setMapSearchRevision] = useState(0)
   const [homeSortOrder, setHomeSortOrder] = useState('recent')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [heroSlideIndex, setHeroSlideIndex] = useState(0)
@@ -991,10 +1030,17 @@ function App() {
     }
   }, [announcementMapFullscreenOpen, mapFullscreenOpen])
 
-  const publicPublishedListings = publishedListings.filter((item) => isListingPubliclyAvailable(item))
-  const listings = isSupabaseConfigured
+  const publicPublishedListings = useMemo(
+    () => publishedListings.filter((item) => isListingPubliclyAvailable(item)),
+    [publishedListings],
+  )
+  const listings = useMemo(() => (isSupabaseConfigured
     ? (publishedListings.length > 0 ? publicPublishedListings : approvedSampleListings)
-    : [...approvedSampleListings, ...userListings.filter((item) => isListingPubliclyAvailable(item))]
+    : [...approvedSampleListings, ...userListings.filter((item) => isListingPubliclyAvailable(item))]), [
+    publishedListings,
+    publicPublishedListings,
+    userListings,
+  ])
   const activeNeighborhoodNames = neighborhoods
     .filter((neighborhood) => neighborhood.active)
     .map((neighborhood) => neighborhood.name)
@@ -1728,14 +1774,14 @@ function App() {
 
   const selectedCity = appliedFilters.search.trim()
   const selectedCityKey = selectedCity.toLocaleLowerCase('pt-BR').replace(/-sp$/i, '')
-  const cityListings = listings.filter((item) => {
+  const cityListings = useMemo(() => listings.filter((item) => {
     if (!selectedCity) return true
     if (selectedCityKey === 'ipuã') return isPortalCityListing(item)
     const sourceCity = String(item.city || item.location || item.address || '').toLocaleLowerCase('pt-BR')
     return sourceCity.includes(selectedCityKey)
-  })
+  }), [listings, selectedCity, selectedCityKey])
 
-  const filteredListings = cityListings.filter((item) => {
+  const filteredListings = useMemo(() => cityListings.filter((item) => {
     const typeMatches = appliedFilters.type === 'Todos os imóveis'
       || (appliedFilters.type === 'Terrenos' && (item.property_category === 'terreno' || item.type === 'terreno'))
       || (appliedFilters.type === 'Chácaras' && item.property_category === 'chacara')
@@ -1753,7 +1799,7 @@ function App() {
       || item.neighborhood === appliedFilters.neighborhood
 
     return typeMatches && bedroomsMatches && priceMatches && neighborhoodMatches
-  })
+  }), [cityListings, appliedFilters])
   const sortedFilteredListings = sortListingsByOrder(filteredListings, homeSortOrder)
   const resultsLabel = `${filteredListings.length} ${filteredListings.length === 1 ? 'resultado encontrado' : 'resultados encontrados'}`
 
@@ -6035,12 +6081,15 @@ function App() {
           <span className="results-counter-check" aria-hidden="true">✓</span>
           {resultsLabel}
         </div>
-        <button type="button" className="search-btn" onClick={() => setAppliedFilters(draftFilters)}><FilterIcon name="search" />Buscar</button>
+        <button type="button" className="search-btn" onClick={() => {
+          setAppliedFilters(draftFilters)
+          setMapSearchRevision((revision) => revision + 1)
+        }}><FilterIcon name="search" />Buscar</button>
         </section>
       </section>
 
       <div className="map-label-row">
-        <span className="map-label">Mapa de Ipuã-SP</span>
+        <span className="map-label">Mapa de {selectedCity || 'Ipuã-SP'}</span>
       </div>
 
       <section
@@ -6059,6 +6108,7 @@ function App() {
         </div>
         <MapContainer center={mapCenter} zoom={14} maxZoom={18} className="map-box map-box-main" scrollWheelZoom touchZoom dragging>
           <MapResizeObserver fullscreen={mapFullscreenOpen} />
+          <MapSearchFocus revision={mapSearchRevision} listings={filteredListings} city={selectedCity} />
           <MapLayerSelector />
           <MapListingOverlay
             listing={selectedMapListing}
