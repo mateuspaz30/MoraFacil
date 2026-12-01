@@ -11318,7 +11318,9 @@ dl.my-area-profile-grid > div {
 }
 
 .professional-subscription-plan-price {
-  display: block;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   color: #102b50;
   font-size: clamp(1.15rem, 1.4vw, 1.42rem);
   font-weight: 800;
@@ -11330,13 +11332,8 @@ dl.my-area-profile-grid > div {
   color: #405d80;
   font-size: 0.76rem;
   font-weight: 500;
+  flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.professional-subscription-plan-launch {
-  margin: 2px 0 0;
-  color: #405d80;
-  font-size: 0.73rem;
 }
 
 .professional-subscription-suggested-price {
