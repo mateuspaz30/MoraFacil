@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const checkoutConfigurationVersion = 'professional-subscription-v1'
-const pixExpirationMinutes = 31
+const pixCodeLifetimeMinutes = 5
+const mercadoPagoPixExpirationMinutes = 30
 
 const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -465,9 +466,9 @@ Deno.serve(async (request) => {
         return respond({ status: 'paid', transaction_id: transaction.id })
       }
       if (['pending', 'in_process'].includes(previousPayment.status)) {
-        const previousExpiration = new Date(previousPayment.date_of_expiration || attempt.expires_at || '').getTime()
+        const previousExpiration = new Date(attempt.expires_at || '').getTime()
         if (!Number.isFinite(previousExpiration) || previousExpiration > Date.now()) {
-          return respond({ error: 'O Pix anterior ainda está válido. Aguarde o vencimento antes de gerar outro.' }, 409)
+          return respond({ error: 'O Pix anterior ainda está válido. Aguarde os cinco minutos ou pague o código antes de gerar outro.' }, 409)
         }
         let cancellationResponse: Response
         try {
@@ -478,7 +479,7 @@ Deno.serve(async (request) => {
               headers: {
                 Authorization: `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
-                'X-Idempotency-Key': crypto.randomUUID(),
+                'X-Idempotency-Key': `professional-subscription-pix-expire:${attempt.previous_payment_id}`,
               },
               body: JSON.stringify({ status: 'cancelled' }),
             },
@@ -500,7 +501,8 @@ Deno.serve(async (request) => {
       }
     }
 
-    const expiresAt = new Date(Date.now() + pixExpirationMinutes * 60 * 1000)
+    const applicationExpiresAt = new Date(Date.now() + pixCodeLifetimeMinutes * 60 * 1000)
+    const providerExpiresAt = new Date(Date.now() + mercadoPagoPixExpirationMinutes * 60 * 1000)
     let pixResponse: Response
     try {
       pixResponse = await fetch('https://api.mercadopago.com/v1/payments', {
@@ -520,7 +522,7 @@ Deno.serve(async (request) => {
           },
           external_reference: transaction.id,
           notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
-          date_of_expiration: expiresAt.toISOString(),
+          date_of_expiration: providerExpiresAt.toISOString(),
           metadata: { billing_transaction_id: transaction.id, plan_id: plan.id, plan_code: plan.plan_code },
         }),
       })
@@ -536,7 +538,7 @@ Deno.serve(async (request) => {
     const qrData = pixPayment?.point_of_interaction?.transaction_data
     const qrCode = typeof qrData?.qr_code === 'string' ? qrData.qr_code.trim() : ''
     const qrCodeBase64 = typeof qrData?.qr_code_base64 === 'string' ? qrData.qr_code_base64.trim() : ''
-    const parsedExpiration = new Date(pixPayment?.date_of_expiration || expiresAt)
+    const parsedExpiration = new Date(pixPayment?.date_of_expiration || providerExpiresAt)
     if (!Number.isFinite(parsedExpiration.getTime()) || parsedExpiration <= new Date()
       || !/^\d+$/.test(String(pixPayment?.id))
       || pixPayment.external_reference !== transaction.id
@@ -556,7 +558,7 @@ Deno.serve(async (request) => {
       return respond({ error: 'O Pix foi criado para uma conta Mercado Pago inesperada.' }, 502)
     }
 
-    const paymentExpiresAt = parsedExpiration.toISOString()
+    const paymentExpiresAt = applicationExpiresAt.toISOString()
     const { error: recordPixError } = await serviceClient.rpc('record_professional_subscription_pix_payment', {
       target_transaction_id: transaction.id,
       target_plan_id: planId,
