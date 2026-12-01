@@ -11285,6 +11285,18 @@ dl.my-area-profile-grid > div {
 
 .professional-subscription-plan.popular { border-color: #1687ff; }
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .professional-subscription-plan {
+    transition: transform 180ms ease;
+  }
+
+  .professional-subscription-plan:hover,
+  .professional-subscription-plan:focus-within {
+    z-index: 1;
+    transform: scale(1.02);
+  }
+}
+
 .professional-subscription-plan-badge {
   position: absolute;
   top: -11px;
