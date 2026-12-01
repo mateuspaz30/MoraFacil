@@ -11382,14 +11382,6 @@ dl.my-area-profile-grid > div {
   font-weight: 750;
 }
 
-.professional-subscription-plan.popular button { background: #073768; }
-
-.professional-subscription-plan:not(.popular) button {
-  border-color: #cbd9e8;
-  background: #fff;
-  color: #073768;
-}
-
 .professional-subscription-plan.current button:disabled,
 .professional-subscription-plan button:disabled {
   border-color: #d2dce7;
