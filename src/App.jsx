@@ -491,22 +491,22 @@ function MapSearchFocus({ revision, listings, city }) {
     })
 
     if (positions.length === 0) {
-      map.flyTo(cityCoordinates[city] || mapCenter, 13, { animate: true, duration: 0.8 })
+      map.flyTo(cityCoordinates[city] || mapCenter, 12, { animate: true, duration: 0.8 })
       return
     }
 
     if (positions.length === 1) {
-      map.flyTo(positions[0], 16, { animate: true, duration: 0.8 })
+      map.flyTo(positions[0], 15, { animate: true, duration: 0.8 })
       return
     }
 
     const bounds = L.latLngBounds(positions)
     if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
-      map.flyTo(positions[0], 16, { animate: true, duration: 0.8 })
+      map.flyTo(positions[0], 15, { animate: true, duration: 0.8 })
       return
     }
 
-    map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 15, duration: 0.8 })
+    map.flyToBounds(bounds, { padding: [48, 48], maxZoom: 14, duration: 0.8 })
   }, [revision, listings, city, map])
 
   return null
