@@ -400,7 +400,9 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     const profileRoute = origin.type === 'professional' ? 'profissionais' : 'imobiliaria'
     return `${import.meta.env.BASE_URL}${profileRoute}/${encodeURIComponent(origin.slug)}${returnQuery ? `?${returnQuery}` : ''}`
   })() : ''
-  const advertiserProfile = advertiserLoadResult?.userId === listing.user_id ? advertiserLoadResult.profile : null
+  const advertiserProfile = advertiserLoadResult && advertiserLoadResult.userId === listing.user_id
+    ? advertiserLoadResult.profile
+    : null
   const advertiserName = advertiserProfile?.display_name || listing.advertiser || 'Anunciante'
   const advertiserInitial = String(advertiserName).trim().charAt(0).toLocaleUpperCase('pt-BR') || 'A'
   const advertiserImageUrl = advertiserProfile?.account_type === 'pessoa_fisica'
