@@ -35,7 +35,8 @@ const subscriptionStatus = (subscription) => {
 const isActiveListing = (listing) => String(listing.status || '').trim().toLocaleLowerCase('pt-BR') === 'aprovado'
 
 const getUsagePercent = (count, limit) => {
-  if (!Number.isFinite(Number(limit)) || Number(limit) <= 0) return 0
+  if (limit == null || !Number.isFinite(Number(limit))) return null
+  if (Number(limit) <= 0) return 0
   return Math.min(100, Math.round((count / Number(limit)) * 100))
 }
 
@@ -99,11 +100,11 @@ export default function ProfessionalSubscriptionPanel({
           aria-label={label}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={percent}
+          aria-valuenow={percent ?? 0}
         >
-          <span style={{ width: `${percent}%` }} />
+          <span style={{ width: `${percent ?? 0}%` }} />
         </div>
-        <span className="professional-subscription-progress-value">{percent}%</span>
+        <span className="professional-subscription-progress-value">{percent == null ? '—' : `${percent}%`}</span>
       </div>
       <Icon className="professional-subscription-usage-icon" size={16} aria-hidden="true" />
     </div>
