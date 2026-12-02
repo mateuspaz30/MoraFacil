@@ -14984,3 +14984,33 @@ dl.my-area-profile-grid > div {
   color: #078c59;
   font-weight: 700;
 }
+
+.professional-directory-page .professional-directory-grid {
+  align-items: stretch;
+}
+
+.professional-directory-page .professional-directory-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.professional-directory-page .professional-directory-card-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.professional-directory-page .professional-directory-card-footer {
+  width: 100%;
+  margin-top: auto;
+  box-sizing: border-box;
+}
+
+.professional-directory-page .professional-directory-card-footer > button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
