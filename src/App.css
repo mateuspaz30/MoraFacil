@@ -11911,59 +11911,68 @@ dl.my-area-profile-grid > div {
 }
 
 .admin-neighborhood-form {
-  padding: 14px;
+  gap: 10px;
+  padding: 16px;
   border: 1px solid #dfe7ef;
   border-radius: 12px;
   background: #fff;
 }
 
-.admin-neighborhood-form > label {
+.admin-neighborhood-form-title {
   color: #173a60;
+  font-size: 0.96rem;
+  font-weight: 800;
 }
 
-.admin-neighborhood-form input {
-  min-height: 40px;
+.admin-neighborhood-form .admin-neighborhood-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(190px, 0.85fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.admin-neighborhood-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: #34516e;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.admin-neighborhood-field > span {
+  display: block;
+}
+
+.admin-neighborhood-field i {
+  color: #c34444;
+  font-style: normal;
+}
+
+.admin-neighborhood-form .admin-neighborhood-field input,
+.admin-neighborhood-form .admin-neighborhood-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
   border-color: #d8e2ed;
   color: #173a60;
 }
 
-.admin-neighborhood-form select,
+.admin-neighborhood-form .admin-neighborhood-field select,
 .admin-neighborhood-city-filter select {
-  min-height: 40px;
   border: 1px solid #d8e2ed;
   border-radius: 8px;
-  padding: 8px 11px;
   background: #fff;
   color: #173a60;
   font: inherit;
 }
 
-.neighborhood-city-field {
-  display: grid;
-  flex: 0 1 220px;
-  gap: 4px;
-  min-width: min(220px, 100%);
-  align-content: center;
-  color: #d8eafb;
-  font-size: 0.72rem;
-  font-weight: 800;
-}
-
-.neighborhood-city-field select,
-.admin-neighborhood-form .neighborhood-city-field select {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  border: 1px solid #d8e2ed;
-  border-radius: 8px;
-  padding: 8px 11px;
-  background: #fff;
-  color: #173a60;
-  font: inherit;
-}
-
-.admin-neighborhood-form .neighborhood-city-field {
-  color: #173a60;
+.admin-neighborhood-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .admin-neighborhood-city-filter {
@@ -11977,21 +11986,143 @@ dl.my-area-profile-grid > div {
   font-weight: 700;
 }
 
-.neighborhood-manager .admin-neighborhood-city-filter {
-  color: #d8eafb;
+.admin-neighborhood-city-filter select {
+  min-width: 190px;
+  min-height: 38px;
+  padding: 7px 10px;
 }
 
-.admin-neighborhood-form button {
-  min-height: 40px;
+.admin-neighborhood-form .admin-neighborhood-form-actions > button {
+  min-height: 42px;
+  padding: 8px 15px;
   border-color: #078c59;
   background: #078c59;
   color: #fff;
+  white-space: nowrap;
 }
 
-.admin-neighborhood-form button.neighborhood-cancel {
+.admin-neighborhood-form .admin-neighborhood-form-actions > button:hover {
+  border-color: #067449;
+  background: #067449;
+}
+
+.admin-neighborhood-form .admin-neighborhood-form-actions > button.neighborhood-cancel {
   border-color: #d8e2ed;
   background: #fff;
   color: #173a60;
+}
+
+.admin-neighborhood-table {
+  min-width: 720px;
+  table-layout: fixed;
+}
+
+.admin-neighborhood-table th:nth-child(1),
+.admin-neighborhood-table td:nth-child(1) {
+  width: 25%;
+}
+
+.admin-neighborhood-table th:nth-child(2),
+.admin-neighborhood-table td:nth-child(2) {
+  width: 19%;
+}
+
+.admin-neighborhood-table th:nth-child(3),
+.admin-neighborhood-table td:nth-child(3) {
+  width: 14%;
+}
+
+.admin-neighborhood-table th:nth-child(4),
+.admin-neighborhood-table td:nth-child(4) {
+  width: 12%;
+  text-align: center;
+}
+
+.admin-neighborhood-table th:nth-child(5),
+.admin-neighborhood-table td:nth-child(5) {
+  width: 30%;
+}
+
+.admin-neighborhood-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-neighborhood-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid #ccebd9;
+  border-radius: 999px;
+  background: #effaf3;
+  color: #247449;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-neighborhood-state::before {
+  display: none;
+}
+
+.admin-neighborhood-state.inactive {
+  border-color: #e2e6eb;
+  background: #f4f6f8;
+  color: #697586;
+}
+
+.admin-neighborhood-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.admin-neighborhood-actions button {
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid #d8e2ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #244666;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-neighborhood-actions button:hover {
+  border-color: #078c59;
+  color: #078c59;
+}
+
+.admin-neighborhood-actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@media (max-width: 760px) {
+  .admin-neighborhood-form .admin-neighborhood-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-neighborhood-form-actions {
+    flex-wrap: wrap;
+  }
+
+  .admin-neighborhood-form-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .admin-neighborhood-city-filter {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-neighborhood-city-filter select {
+    width: 100%;
+  }
 }
 
 .admin-listing-tools {
