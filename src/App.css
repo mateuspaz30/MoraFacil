@@ -5203,9 +5203,16 @@
 }
 
 .my-area-sidebar {
+  position: sticky;
+  top: 0;
   display: flex;
   flex-direction: column;
   gap: 22px;
+  align-self: start;
+  box-sizing: border-box;
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
   padding: 24px 16px;
   background: linear-gradient(180deg, #062a49 0%, #0b385d 100%);
   color: #fff;
@@ -14125,6 +14132,10 @@ dl.my-area-profile-grid > div {
   .my-area-sidebar,
   .my-area-layout.standard-account .my-area-sidebar,
   .my-area-layout.company-account .my-area-sidebar {
+    position: static;
+    height: auto;
+    max-height: none;
+    overflow: visible;
     gap: 12px;
     padding: 10px 16px 14px;
     background: linear-gradient(180deg, #062a49 0%, #0b385d 100%);
@@ -14253,11 +14264,18 @@ dl.my-area-profile-grid > div {
   }
 
   .my-area-sidebar-footer {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1600;
     display: grid;
     width: 100%;
-    margin-top: 2px;
+    box-sizing: border-box;
+    margin-top: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.2);
-    padding-top: 8px;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #062a49 0%, #0b385d 100%);
   }
 
   .my-area-sidebar-action {
@@ -14271,6 +14289,12 @@ dl.my-area-profile-grid > div {
     flex: 0 0 24px;
     width: 24px;
     height: 24px;
+  }
+
+  .my-area-layout .my-area-main,
+  .my-area-layout.standard-account .my-area-main,
+  .my-area-layout.company-account .my-area-main {
+    padding-bottom: 96px;
   }
 }
 
