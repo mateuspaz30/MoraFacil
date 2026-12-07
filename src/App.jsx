@@ -811,9 +811,11 @@ function App() {
   const [announcementError, setAnnouncementError] = useState('')
   const [announcementCategory, setAnnouncementCategory] = useState('Casa')
   const [announcementSuccess, setAnnouncementSuccess] = useState(false)
+  const [announcementSuccessMode, setAnnouncementSuccessMode] = useState('created')
   const [announcementBillingNotice, setAnnouncementBillingNotice] = useState('')
   const [announcementSuccessPayment, setAnnouncementSuccessPayment] = useState(null)
   const [editingListingId, setEditingListingId] = useState(null)
+  const [editingListingOriginal, setEditingListingOriginal] = useState(null)
   const [authUser, setAuthUser] = useState(null)
   const [authSessionReady, setAuthSessionReady] = useState(() => !supabase)
   const [favoriteData, setFavoriteData] = useState({ userId: null, ids: [] })
@@ -1868,6 +1870,7 @@ function App() {
     }
 
     setEditingListingId(listing?.id || null)
+    setEditingListingOriginal(listing ? { ...listing } : null)
     setAnnouncement(listing ? {
       ...emptyAnnouncement,
       ...listing,
@@ -1904,6 +1907,7 @@ function App() {
     }
     setAnnouncementOpen(false)
     setEditingListingId(null)
+    setEditingListingOriginal(null)
     setAnnouncement(emptyAnnouncement)
     setAnnouncementPhotos([])
     setAnnouncementSubmitting(false)
@@ -1997,6 +2001,7 @@ function App() {
   }
 
   const lookupCep = async () => {
+    if (editingListingId) return
     const cep = announcement.cep.replace(/\D/g, '')
     if (cep.length !== 8) return
 
@@ -2086,8 +2091,11 @@ function App() {
     event.preventDefault()
     if (announcementSubmitting) return
     setAnnouncementError('')
+    const isEditingListing = Boolean(editingListingId)
+    const originalListing = isEditingListing ? editingListingOriginal : null
     const selectedNeighborhood = neighborhoods.find((item) => (
-      item.name === announcement.neighborhood && item.city === announcement.city
+      item.name === (originalListing?.neighborhood || announcement.neighborhood)
+      && item.city === (originalListing?.city || announcement.city)
     ))
     if (!selectedNeighborhood || (!selectedNeighborhood.active && !editingListingId)) {
       setAnnouncementError('Selecione um bairro cadastrado e ativo antes de continuar.')
@@ -2095,9 +2103,9 @@ function App() {
     }
     setAnnouncementSubmitting(true)
     const cityCenter = cityCoordinates[announcement.city] || neighborhoodCoordinates[announcement.neighborhood] || mapCenter
-    let coordinates = announcementCoordinates || cityCenter
+    let coordinates = originalListing?.coordinates || announcementCoordinates || cityCenter
 
-    if (!locationConfirmed) {
+    if (!locationConfirmed && !isEditingListing) {
       const located = await locateAnnouncement()
       if (located) {
         coordinates = located.coordinates
@@ -2109,18 +2117,28 @@ function App() {
 
     const listing = {
       ...announcement,
+      ...(originalListing ? {
+        city: originalListing.city,
+        cep: originalListing.cep,
+        number: originalListing.number,
+        street: originalListing.street,
+        neighborhood: originalListing.neighborhood,
+        address: originalListing.address,
+        location: originalListing.location || `${originalListing.neighborhood}, ${originalListing.city}`,
+        coordinates: originalListing.coordinates || coordinates,
+      } : {}),
       id: editingListingId || `user-${Date.now()}`,
       price: announcement.type === 'aluguel' ? `R$ ${announcement.price}/mês` : `R$ ${announcement.price}`,
-      location: `${announcement.neighborhood}, ${announcement.city}`,
+      location: originalListing?.location || `${originalListing?.neighborhood || announcement.neighborhood}, ${originalListing?.city || announcement.city}`,
       bedrooms: Number.parseInt(announcement.bedrooms, 10) || 0,
       parking_spaces: Number.parseInt(announcement.parking_spaces, 10) || 0,
       area: formatArea(announcement.area),
       property_category: announcementCategory === 'Chácara' ? 'chacara' : announcementCategory.toLocaleLowerCase('pt-BR').replaceAll(' ', '_'),
       purpose: announcement.type === 'aluguel' ? 'aluguel' : 'venda',
-      status: editingListingId && isAdmin ? announcement.status : 'em_analise',
-      motivo_reprovacao: editingListingId && isAdmin ? announcement.motivo_reprovacao || null : null,
-      coordinates,
-      address: announcement.address || `${announcement.street}, ${announcement.number}`,
+      status: 'em_analise',
+      motivo_reprovacao: null,
+      coordinates: originalListing?.coordinates || coordinates,
+      address: originalListing?.address || `${originalListing?.street || announcement.street}, ${originalListing?.number || announcement.number}`,
       image: announcementPhotos[0]?.url || null,
       images: announcementPhotos.map((photo) => photo.url),
       owner: true,
@@ -2216,6 +2234,7 @@ function App() {
         ? current.map((item) => item.id === editingListingId ? listing : item)
         : [...current, listing])
     }
+    setAnnouncementSuccessMode(isEditingListing ? 'edited' : 'created')
     closeAnnouncementForm(true)
     setAnnouncementSuccess(true)
   }
@@ -6283,12 +6302,13 @@ function App() {
 
               <section className="announcement-step-panel">
                 <div className="announcement-step-heading"><span>3</span><div><h3>Endereço</h3><p>Informe o endereço completo do imóvel.</p></div></div>
+                {editingListingId && <p className="announcement-location-locked-notice" role="note">A localização base não pode ser alterada após o cadastro. Cidade, bairro, CEP, rua, número e posição no mapa permanecem iguais.</p>}
                 <div className="announcement-fields announcement-fields-address">
-                  <div className="form-group"><label htmlFor="city">Cidade <i>*</i></label><select id="city" name="city" value={announcement.city} onChange={(event) => { const city = event.target.value; updateAnnouncementAddressField('city', city); const coordinates = cityCoordinates[city] || mapCenter; setAnnouncementCoordinates(coordinates); setAnnouncementMapFocus({ coordinates, zoom: 14 }) }} required>{listingCities.map((city) => <option key={city} value={city}>{city}</option>)}</select></div>
-                  <div className="form-group"><label htmlFor="cep">CEP <i>*</i></label><input id="cep" name="cep" inputMode="numeric" value={announcement.cep} onChange={(event) => updateAnnouncementAddressField('cep', event.target.value.replace(/\D/g, '').slice(0, 8))} onBlur={lookupCep} placeholder="Ex.: 14610-000" required /></div>
-                  <div className="form-group field-street"><label htmlFor="street">Rua <i>*</i></label><input id="street" name="street" value={announcement.street} onChange={(event) => updateAnnouncementAddressField('street', event.target.value)} placeholder="Ex.: Rua das Flores" required /></div>
-                  <div className="form-group"><label htmlFor="number">Número <i>*</i></label><input id="number" name="number" value={announcement.number} onChange={(event) => updateAnnouncementAddressField('number', event.target.value)} placeholder="Ex.: 123" required /></div>
-                  <div className="form-group"><label htmlFor="neighborhood">Bairro <i>*</i></label><select id="neighborhood" name="neighborhood" value={announcement.neighborhood} onChange={(event) => setAnnouncement((current) => ({ ...current, neighborhood: event.target.value }))} required disabled={neighborhoodsStatus !== 'loaded' || (!editingListingId && activeNeighborhoodNames.length === 0)}><option value="" disabled>Selecione um bairro</option>{announcementNeighborhoodOptions.map((name) => <option key={name} value={name}>{name}{!activeNeighborhoodNames.includes(name) ? ' (inativo; anúncio existente)' : ''}</option>)}</select>{neighborhoodsStatus === 'loading' && <small className="announcement-field-message">Carregando bairros cadastrados...</small>}{neighborhoodsError && <small className="announcement-field-message">{neighborhoodsError}</small>}</div>
+                  <div className="form-group"><label htmlFor="city">Cidade <i>*</i></label><select id="city" name="city" value={announcement.city} onChange={(event) => { const city = event.target.value; updateAnnouncementAddressField('city', city); const coordinates = cityCoordinates[city] || mapCenter; setAnnouncementCoordinates(coordinates); setAnnouncementMapFocus({ coordinates, zoom: 14 }) }} required disabled={Boolean(editingListingId)}>{listingCities.map((city) => <option key={city} value={city}>{city}</option>)}</select></div>
+                  <div className="form-group"><label htmlFor="cep">CEP <i>*</i></label><input id="cep" name="cep" inputMode="numeric" value={announcement.cep} onChange={(event) => updateAnnouncementAddressField('cep', event.target.value.replace(/\D/g, '').slice(0, 8))} onBlur={lookupCep} placeholder="Ex.: 14610-000" required readOnly={Boolean(editingListingId)} /></div>
+                  <div className="form-group field-street"><label htmlFor="street">Rua <i>*</i></label><input id="street" name="street" value={announcement.street} onChange={(event) => updateAnnouncementAddressField('street', event.target.value)} placeholder="Ex.: Rua das Flores" required readOnly={Boolean(editingListingId)} /></div>
+                  <div className="form-group"><label htmlFor="number">Número <i>*</i></label><input id="number" name="number" value={announcement.number} onChange={(event) => updateAnnouncementAddressField('number', event.target.value)} placeholder="Ex.: 123" required readOnly={Boolean(editingListingId)} /></div>
+                  <div className="form-group"><label htmlFor="neighborhood">Bairro <i>*</i></label><select id="neighborhood" name="neighborhood" value={announcement.neighborhood} onChange={(event) => setAnnouncement((current) => ({ ...current, neighborhood: event.target.value }))} required disabled={Boolean(editingListingId) || neighborhoodsStatus !== 'loaded' || (!editingListingId && activeNeighborhoodNames.length === 0)}><option value="" disabled>Selecione um bairro</option>{announcementNeighborhoodOptions.map((name) => <option key={name} value={name}>{name}{!activeNeighborhoodNames.includes(name) ? ' (inativo; anúncio existente)' : ''}</option>)}</select>{neighborhoodsStatus === 'loading' && <small className="announcement-field-message">Carregando bairros cadastrados...</small>}{neighborhoodsError && <small className="announcement-field-message">{neighborhoodsError}</small>}</div>
                 </div>
                 <small className="announcement-address-message" role="status">{addressLoading ? 'Consultando CEP...' : addressMessage || 'O endereço será preenchido quando disponível.'}</small>
               </section>
@@ -6304,10 +6324,10 @@ function App() {
                   <div className="location-confirmation-header">
                     <div>
                       <strong><FilterIcon name="pin" /> &nbsp;Localizar no mapa</strong>
-                      <small>{addressMessage || 'Clique no mapa ou arraste o marcador para definir a localização do imóvel.'}</small>
+                      <small>{editingListingId ? 'A posição cadastrada está bloqueada durante a edição.' : addressMessage || 'Clique no mapa ou arraste o marcador para definir a localização do imóvel.'}</small>
                     </div>
                     <div className="location-confirmation-actions">
-                      <button type="button" className="locate-button" onClick={locateAnnouncement} disabled={addressLoading}>{addressLoading ? 'Localizando...' : 'Buscar endereço'}</button>
+                      <button type="button" className="locate-button" onClick={locateAnnouncement} disabled={addressLoading || Boolean(editingListingId)}>{addressLoading ? 'Localizando...' : 'Buscar endereço'}</button>
                       <button
                         type="button"
                         className="location-map-toggle-button"
@@ -6317,13 +6337,13 @@ function App() {
                       </button>
                     </div>
                   </div>
-                  <MapContainer center={announcementCoordinates} zoom={16} maxZoom={18} className="announcement-map" scrollWheelZoom touchZoom dragging>
+                  <MapContainer center={announcementCoordinates} zoom={16} maxZoom={18} className="announcement-map" scrollWheelZoom={!editingListingId} touchZoom={!editingListingId} dragging={!editingListingId}>
                     <MapResizeObserver fullscreen={announcementMapFullscreenOpen} />
                     <AnnouncementMapFocus focus={announcementMapFocus} />
                     <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                     {announcementMapFullscreenOpen && <MapLayerSelector />}
-                    <AnnouncementMapClick onSelect={(coordinates) => { setAnnouncementCoordinates(coordinates); setLocationConfirmed(true); setAddressMessage('Localização marcada. Você pode ajustar o marcador no mapa.') }} />
-                    <Marker position={announcementCoordinates} draggable eventHandlers={{ dragend: (event) => { const position = event.target.getLatLng(); setAnnouncementCoordinates([position.lat, position.lng]); setLocationConfirmed(true); setAddressMessage('Ponto ajustado manualmente. Essa será a localização publicada.') } }} icon={createMarkerIcon(purposeColors[getListingPurpose(announcement)])} />
+                    {!editingListingId && <AnnouncementMapClick onSelect={(coordinates) => { setAnnouncementCoordinates(coordinates); setLocationConfirmed(true); setAddressMessage('Localização marcada. Você pode ajustar o marcador no mapa.') }} />}
+                    <Marker position={announcementCoordinates} draggable={!editingListingId} eventHandlers={editingListingId ? undefined : { dragend: (event) => { const position = event.target.getLatLng(); setAnnouncementCoordinates([position.lat, position.lng]); setLocationConfirmed(true); setAddressMessage('Ponto ajustado manualmente. Essa será a localização publicada.') } }} icon={createMarkerIcon(purposeColors[getListingPurpose(announcement)])} />
                   </MapContainer>
                   <small className={`announcement-map-status${locationConfirmed ? ' confirmed' : ''}`}>{locationConfirmed ? `Coordenadas: ${announcementCoordinates[0].toFixed(5)}, ${announcementCoordinates[1].toFixed(5)}` : 'Marque a localização exata do seu imóvel.'}</small>
                 </div>
@@ -6362,7 +6382,28 @@ function App() {
 
       {announcementSuccess && (
         <div className="property-modal-backdrop announcement-success-backdrop" role="presentation">
-          {announcementSuccessPayment ? (
+          {announcementSuccessMode === 'edited' ? (
+            <section className="announcement-success-dialog" role="dialog" aria-modal="true" aria-labelledby="announcement-success-title">
+              <span className="announcement-success-icon" aria-hidden="true">✓</span>
+              <h2 id="announcement-success-title">Edição enviada para análise</h2>
+              <p>As alterações permitidas foram enviadas para uma nova análise da equipe.</p>
+              <p>A data de cadastro e a data de expiração originais do anúncio foram preservadas. Editar não reinicia o prazo de 30 dias.</p>
+              <div className="announcement-success-status"><span aria-hidden="true">●</span><div><small>Status atual</small><strong>Em análise</strong></div></div>
+              <div className="announcement-success-actions">
+                <button type="button" className="submit-form-btn" onClick={() => {
+                  setAnnouncementSuccess(false)
+                  if (authUser) {
+                    setAccountFilter('all')
+                    openMyArea('listings')
+                  } else {
+                    setAuthMode('login')
+                    setAuthOpen(true)
+                  }
+                }}>Ir para Meus Imóveis</button>
+                <button type="button" className="cancel-form-btn portal-back-button" onClick={() => setAnnouncementSuccess(false)}><ArrowLeft size={18} aria-hidden="true" />Voltar</button>
+              </div>
+            </section>
+          ) : announcementSuccessPayment ? (
             <section className="announcement-success-dialog announcement-payment-success-dialog" role="dialog" aria-modal="true" aria-labelledby="announcement-success-title">
               <span className="announcement-success-icon" aria-hidden="true">✓</span>
               <h2 id="announcement-success-title">Imóvel cadastrado!</h2>
