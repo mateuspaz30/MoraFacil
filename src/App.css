@@ -1804,6 +1804,31 @@
 
 .auth-modal {
   width: min(500px, 100%);
+  max-height: min(760px, calc(94vh - 24px));
+  max-height: min(760px, calc(100dvh - 32px));
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.auth-modal .announcement-form {
+  gap: 14px;
+  padding: 14px 20px 20px;
+}
+
+.auth-modal .announcement-form .form-actions {
+  position: static;
+  flex-wrap: wrap;
+  justify-content: stretch;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+  background: transparent;
+}
+
+.auth-modal .form-actions > button {
+  min-width: 0;
+  flex: 1 1 140px;
 }
 
 .auth-profile-step {
@@ -1877,12 +1902,18 @@
 
 .auth-switch {
   justify-self: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
   border: 0;
   background: transparent;
   color: #047857;
   cursor: pointer;
   font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
 }
 
 .announcement-modal {
@@ -5191,6 +5222,9 @@
 
 .property-modal-backdrop:has(.auth-modal) {
   z-index: 1600;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .my-area-layout {
