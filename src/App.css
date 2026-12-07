@@ -4860,7 +4860,7 @@
   .hero-listing-info {
     position: absolute;
     right: 180px;
-    bottom: 22px;
+    bottom: 48px;
     left: 20px;
     z-index: 1;
     min-width: 0;
@@ -4957,20 +4957,33 @@
   }
 
   .home-search-grid .hero-listing-dots {
-    bottom: 22px;
-    left: 66%;
+    right: 180px;
+    bottom: 14px;
+    left: 20px;
     z-index: 2;
-    gap: 8px;
+    justify-content: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    transform: none;
+  }
+
+  .home-search-grid .hero-listing-dots::-webkit-scrollbar {
+    display: none;
   }
 
   .home-search-grid .hero-listing-dots button {
-    width: 10px;
-    height: 10px;
+    width: 9px;
+    height: 9px;
+    flex: 0 0 9px;
     border: 1px solid rgba(255, 255, 255, 0.9);
     background: transparent;
   }
 
   .home-search-grid .hero-listing-dots button.active {
+    width: 18px;
+    flex-basis: 18px;
+    border-radius: 999px;
     background: #fff;
   }
 
