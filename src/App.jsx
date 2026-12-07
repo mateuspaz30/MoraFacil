@@ -901,6 +901,7 @@ function App() {
     ? paymentReturnNotice
     : null
   const previousInternalPathRef = useRef('')
+  const myAreaScrollContainerRef = useRef(null)
   const [authMode, setAuthMode] = useState('login')
   const [authForm, setAuthForm] = useState(emptyAuthForm)
   const [authSignupStep, setAuthSignupStep] = useState('profile')
@@ -3451,6 +3452,12 @@ function App() {
     : isCompanyAccount && accountSection === 'overview'
       ? 'dashboard'
       : accountSection
+  useEffect(() => {
+    if (!isMyAreaRoute) return
+
+    window.scrollTo(0, 0)
+    myAreaScrollContainerRef.current?.scrollTo(0, 0)
+  }, [isMyAreaRoute, visibleAccountSection])
   const isCompanyDashboard = isCompanyAccount && visibleAccountSection === 'dashboard'
   const accountDisplayName = accountUserType === 'imobiliaria'
     ? accountUserProfile?.nome_imobiliaria || authUser?.user_metadata?.nome_imobiliaria || 'Imobiliária'
@@ -4549,7 +4556,7 @@ function App() {
         </div>
 
         {isMyAreaRoute && (
-          <section className="account-popover account-page" aria-label="Minha Área">
+          <section ref={myAreaScrollContainerRef} className="account-popover account-page" aria-label="Minha Área">
             {!isMyAreaDataReady ? (
               <div className="my-area-startup-loading" role="status" aria-busy="true">
                 <span className="my-area-startup-spinner" aria-hidden="true" />
