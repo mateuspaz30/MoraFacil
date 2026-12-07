@@ -2382,7 +2382,9 @@ function App() {
 
     if (result.error) {
       const errorText = result.error.message.toLowerCase()
-      if (result.error.code === '23505' || errorText.includes('duplicate key')) {
+      if (authMode === 'login' && (result.error.code === 'invalid_credentials' || errorText.includes('invalid login credentials'))) {
+        setAuthMessage('E-mail ou senha incorretos. Confira seus dados e tente novamente.')
+      } else if (result.error.code === '23505' || errorText.includes('duplicate key')) {
         setAuthMessage(errorText.includes('cnpj')
           ? 'Este CNPJ já possui uma conta cadastrada.'
           : errorText.includes('creci')
