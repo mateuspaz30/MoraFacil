@@ -201,8 +201,12 @@ export default function ProfessionalSubscriptionPanel({
                     aria-pressed={billingPeriod === period.id}
                     onClick={() => setSelectedBillingPeriod(period.id)}
                   >
-                    {period.label}
-                    {period.discount > 0 && <span>Economize {period.discount}%</span>}
+                    <span className="professional-subscription-period-label">{period.label}</span>
+                    {period.discount > 0 && (
+                      <span className="professional-subscription-period-discount">
+                        Economize {period.discount}%
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

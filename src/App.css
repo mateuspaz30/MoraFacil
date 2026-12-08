@@ -11347,42 +11347,62 @@ dl.my-area-profile-grid > div {
 }
 
 .professional-subscription-period-selector {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  width: fit-content;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  width: min(100%, 590px);
   max-width: 100%;
-  padding: 5px;
-  border: 1px solid #dce5ef;
-  border-radius: 12px;
-  background: #f5f8fc;
+  padding: 4px;
+  border: 1px solid #d8e0e5;
+  border-radius: 11px;
+  background: #f3f5f6;
 }
 
 .professional-subscription-period-selector button {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  min-width: 100px;
-  border: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #d5dde2;
   border-radius: 8px;
-  padding: 8px 13px;
-  color: #405d80;
-  background: transparent;
+  padding: 6px 8px;
+  color: #43515d;
+  background: #fff;
   font: inherit;
   font-size: 0.83rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .professional-subscription-period-selector button.active {
   color: #fff;
-  background: #078c59;
-  box-shadow: 0 2px 6px rgb(7 140 89 / 18%);
+  border-color: #0f8a78;
+  background: #0f8a78;
 }
 
-.professional-subscription-period-selector button span {
-  font-size: 0.63rem;
+.professional-subscription-period-selector .professional-subscription-period-discount {
+  border-radius: 999px;
+  padding: 3px 6px;
+  color: #276451;
+  background: #e4f5ed;
+  font-size: 0.6rem;
   font-weight: 600;
+  line-height: 1.2;
+}
+
+.professional-subscription-period-selector button:last-child
+  .professional-subscription-period-discount {
+  color: #79551a;
+  background: #fff0cf;
+}
+
+.professional-subscription-period-selector button.active
+  .professional-subscription-period-discount {
+  color: #276451;
+  background: #d7f2e7;
 }
 
 .professional-subscription-plan {
@@ -11709,6 +11729,17 @@ dl.my-area-profile-grid > div {
 }
 
 @media (max-width: 560px) {
+  .professional-subscription-period-selector button {
+    min-height: 48px;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px 3px;
+    font-size: 0.74rem;
+  }
+  .professional-subscription-period-selector .professional-subscription-period-discount {
+    padding: 2px 5px;
+    font-size: 0.52rem;
+  }
   .professional-subscription-current { grid-template-columns: minmax(0, 1fr); }
   .professional-subscription-usage-item { border-top: 1px solid #dce8e2; border-left: 0; padding: 12px 0 0; }
   .professional-subscription-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
