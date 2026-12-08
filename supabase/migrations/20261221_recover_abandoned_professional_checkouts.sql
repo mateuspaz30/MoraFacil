@@ -117,34 +117,4 @@ revoke all on function public.expire_professional_subscription_pix(uuid)
 grant execute on function public.expire_professional_subscription_pix(uuid)
   to service_role;
 
-do $$
-declare
-  stale_transaction record;
-begin
-  for stale_transaction in
-    select billing_tx.id
-    from public.billing_transactions as billing_tx
-    join public.user_subscriptions as subscription
-      on subscription.user_id = billing_tx.user_id
-      and subscription.pending_plan_id = billing_tx.plan_id
-      and coalesce(subscription.pending_billing_period, 'monthly')
-        = coalesce(billing_tx.metadata ->> 'billing_period', 'monthly')
-    where billing_tx.transaction_type = 'subscription'
-      and billing_tx.status in ('pendente_pagamento', 'aguardando_confirmacao')
-      and billing_tx.payment_method is null
-      and billing_tx.provider is null
-      and billing_tx.created_at <= now() - interval '5 minutes'
-      and not (coalesce(billing_tx.metadata, '{}'::jsonb) ?| array[
-        'provider_preference_id',
-        'pix_payment_id',
-        'pix_attempt_key',
-        'card_payment_id',
-        'card_payment_attempt_key'
-      ])
-  loop
-    perform public.expire_professional_subscription_pix(stale_transaction.id);
-  end loop;
-end;
-$$;
-
 commit;
