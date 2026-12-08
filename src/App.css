@@ -1019,6 +1019,19 @@
   font-size: 1.3rem;
 }
 
+.listing-payment-amount.professional-subscription-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.professional-subscription-amount > span { grid-column: 1; }
+.professional-subscription-amount > strong { grid-column: 2; grid-row: 1; }
+.professional-subscription-amount > .listing-payment-period-equivalent {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
 .listing-payment-amount.is-card-checkout {
   margin: 14px 0 0;
   border: 0;
@@ -1031,6 +1044,11 @@
 .listing-payment-amount.is-card-checkout strong {
   color: #0a3d74;
   font-size: 1.65rem;
+}
+
+.professional-subscription-amount.is-card-checkout > .listing-payment-period-equivalent {
+  margin-top: 0;
+  color: #214766;
 }
 
 .listing-payment-methods-title {
@@ -11328,6 +11346,45 @@ dl.my-area-profile-grid > div {
   gap: 12px;
 }
 
+.professional-subscription-period-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid #dce5ef;
+  border-radius: 12px;
+  background: #f5f8fc;
+}
+
+.professional-subscription-period-selector button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 100px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 13px;
+  color: #405d80;
+  background: transparent;
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.professional-subscription-period-selector button.active {
+  color: #fff;
+  background: #078c59;
+  box-shadow: 0 2px 6px rgb(7 140 89 / 18%);
+}
+
+.professional-subscription-period-selector button span {
+  font-size: 0.63rem;
+  font-weight: 600;
+}
+
 .professional-subscription-plan {
   position: relative;
   display: flex;
@@ -11403,12 +11460,42 @@ dl.my-area-profile-grid > div {
   white-space: nowrap;
 }
 
+.professional-subscription-plan-price-block {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-height: 73px;
+  align-content: start;
+}
+
 .professional-subscription-plan-price small {
   color: #405d80;
   font-size: 0.76rem;
   font-weight: 500;
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.professional-subscription-period-equivalent {
+  color: #405d80;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.professional-subscription-validity {
+  border-radius: 99px;
+  padding: 3px 8px;
+  color: #087147;
+  background: #e8f7ef;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.listing-payment-period-equivalent {
+  display: block;
+  margin-top: 5px;
+  color: #405d80;
+  font-size: 0.75rem;
 }
 
 .professional-subscription-suggested-price {

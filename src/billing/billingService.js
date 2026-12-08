@@ -63,13 +63,15 @@ export async function updateProfessionalPlan(client, plan) {
 }
 
 export async function startProfessionalSubscriptionCheckout(client, planId, paymentMethod, attemptKey, options = {}) {
+  const { action, cardPayment, billingPeriod = 'monthly' } = options
   const { data, error } = await client.functions.invoke('professional-subscription-checkout', {
     body: {
       planId,
+      billingPeriod,
       ...(paymentMethod ? { paymentMethod } : {}),
       ...(attemptKey ? { attemptKey } : {}),
-      ...(options.action ? { action: options.action } : {}),
-      ...(options.cardPayment ? { cardPayment: options.cardPayment } : {}),
+      ...(action ? { action } : {}),
+      ...(cardPayment ? { cardPayment } : {}),
     },
   })
   if (error) {

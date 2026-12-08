@@ -783,6 +783,7 @@ function App() {
   const [adminBillingSavingId, setAdminBillingSavingId] = useState(null)
   const [professionalSubscription, setProfessionalSubscription] = useState(null)
   const [professionalPaymentPlan, setProfessionalPaymentPlan] = useState(null)
+  const [professionalPaymentPeriod, setProfessionalPaymentPeriod] = useState('monthly')
   const [professionalPlans, setProfessionalPlans] = useState([])
   const [professionalBillingLoading, setProfessionalBillingLoading] = useState(false)
   const [professionalBillingError, setProfessionalBillingError] = useState('')
@@ -1467,7 +1468,7 @@ function App() {
       } catch (error) {
         console.error('Falha ao carregar assinatura profissional:', error)
         if (active) {
-          setProfessionalBillingError(`Não foi possível carregar assinatura e planos. Execute supabase/migrations/20261211_professional_subscription_management.sql no Supabase. ${error.message}`)
+          setProfessionalBillingError(`Não foi possível carregar assinatura e planos. Execute as migrações supabase/migrations/20261211_professional_subscription_management.sql e supabase/migrations/20261219_professional_subscription_billing_periods.sql no Supabase. ${error.message}`)
         }
       } finally {
         if (active) setProfessionalBillingLoading(false)
@@ -3269,13 +3270,14 @@ function App() {
     }
   }
 
-  const openProfessionalPlanPayment = (plan) => {
+  const openProfessionalPlanPayment = (plan, billingPeriod = 'monthly') => {
     if (!supabase || !authUser) {
       setProfessionalBillingError('Entre na sua conta para iniciar o pagamento do plano.')
       return
     }
     setProfessionalBillingError('')
     setProfessionalBillingMessage('')
+    setProfessionalPaymentPeriod(billingPeriod)
     setProfessionalPaymentPlan(plan)
   }
 
@@ -3290,7 +3292,7 @@ function App() {
         plan.id,
         paymentMethod,
         attemptKey,
-        { action, cardPayment },
+        { action, cardPayment, billingPeriod: professionalPaymentPeriod },
       )
     } catch (error) {
       console.error('Falha ao iniciar pagamento da assinatura profissional:', error)
@@ -3313,7 +3315,7 @@ function App() {
     return data
   }, [authUser])
 
-  const refreshProfessionalSubscription = useCallback(async (plan) => {
+  const refreshProfessionalSubscription = useCallback(async (plan, billingPeriod) => {
     if (!supabase || !authUser) throw new Error('Entre na sua conta para atualizar a assinatura.')
     const { data, error } = await supabase
       .from('user_subscriptions')
@@ -3322,7 +3324,8 @@ function App() {
       .maybeSingle()
     if (error) throw error
     setProfessionalSubscription(data)
-    setProfessionalBillingMessage(`Pagamento confirmado. O plano “${plan.name}” está ativo.`)
+    const periodLabel = ({ monthly: 'mensal', quarterly: 'trimestral', annual: 'anual' })[billingPeriod] || 'mensal'
+    setProfessionalBillingMessage(`Pagamento confirmado. O plano “${plan.name}” está ativo no ciclo ${periodLabel}.`)
   }, [authUser])
 
   const releaseAdminListingWithoutCharge = async (listing) => {
@@ -6683,6 +6686,7 @@ function App() {
       {professionalPaymentPlan ? createPortal(
         <ProfessionalSubscriptionPaymentDialog
           plan={professionalPaymentPlan}
+          billingPeriod={professionalPaymentPeriod}
           onClose={() => setProfessionalPaymentPlan(null)}
           onStartPayment={startProfessionalPlanPayment}
           onCheckPayment={checkProfessionalSubscriptionPayment}

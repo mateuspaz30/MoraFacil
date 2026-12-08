@@ -598,6 +598,7 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
 
 export function ProfessionalSubscriptionPaymentDialog({
   plan,
+  billingPeriod,
   onClose,
   onStartPayment,
   onCheckPayment,
@@ -622,8 +623,14 @@ export function ProfessionalSubscriptionPaymentDialog({
   const [transactionId, setTransactionId] = useState('')
   const [paymentConfirmed, setPaymentConfirmed] = useState(false)
   const cardSubmittingRef = useRef(false)
-  const price = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
-    .format(plan.monthly_price_cents / 100)
+  const period = ({
+    monthly: { label: 'Mensal', days: 30, months: 1, priceCents: plan.monthly_price_cents },
+    quarterly: { label: 'Trimestral', days: 90, months: 3, priceCents: plan.quarterly_price_cents },
+    annual: { label: 'Anual', days: 365, months: 12, priceCents: plan.annual_price_cents },
+  })[billingPeriod] || { label: 'Mensal', days: 30, months: 1, priceCents: plan.monthly_price_cents }
+  const formatPrice = (priceCents) => Number.isSafeInteger(priceCents)
+    ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(priceCents / 100)
+    : 'Valor a definir'
   const pixExpired = Boolean(pixPayment && pixSecondsRemaining <= 0)
 
   useEffect(() => {
@@ -650,7 +657,7 @@ export function ProfessionalSubscriptionPaymentDialog({
       try {
         const transaction = await onCheckPayment(transactionId)
         if (active && transaction?.status === 'pago') {
-          await onPaymentApproved(plan)
+          await onPaymentApproved(plan, billingPeriod)
           if (active) {
             handled = true
             setPaymentConfirmed(true)
@@ -669,7 +676,7 @@ export function ProfessionalSubscriptionPaymentDialog({
       active = false
       window.clearInterval(intervalId)
     }
-  }, [onCheckPayment, onPaymentApproved, paymentConfirmed, plan, transactionId])
+  }, [billingPeriod, onCheckPayment, onPaymentApproved, paymentConfirmed, plan, transactionId])
 
   const startPixPayment = async (newAttempt = false) => {
     const attemptKey = newAttempt ? crypto.randomUUID() : pixAttemptKey
@@ -684,7 +691,7 @@ export function ProfessionalSubscriptionPaymentDialog({
       const result = await onStartPayment(plan, 'pix', attemptKey)
       if (result?.transaction_id) setTransactionId(result.transaction_id)
       if (result?.status === 'paid') {
-        await onPaymentApproved(plan)
+        await onPaymentApproved(plan, billingPeriod)
         setPaymentConfirmed(true)
         return
       }
@@ -733,7 +740,7 @@ export function ProfessionalSubscriptionPaymentDialog({
       if (result?.transaction_id) setTransactionId(result.transaction_id)
       if (result?.status === 'paid') {
         setCardRetry(null)
-        await onPaymentApproved(plan)
+        await onPaymentApproved(plan, billingPeriod)
         setPaymentConfirmed(true)
         return
       }
@@ -837,9 +844,14 @@ export function ProfessionalSubscriptionPaymentDialog({
                 : 'Escolha uma forma de pagamento. Os dados do cartão são processados pelo Mercado Pago e não são armazenados pelo Mora Fácil.'}</p>
         </div>
 
-        <div className={`listing-payment-amount${cardConfig ? ' is-card-checkout' : ''}`}>
-          <span>{cardConfig ? 'Total a pagar' : 'Mensalidade do plano'}</span>
-          <strong>{price}</strong>
+        <div className={`listing-payment-amount professional-subscription-amount${cardConfig ? ' is-card-checkout' : ''}`}>
+          <span>{cardConfig ? 'Total a pagar' : `Plano ${period.label.toLocaleLowerCase('pt-BR')} · ${period.days} dias`}</span>
+          <strong>{formatPrice(period.priceCents)}</strong>
+          {period.months > 1 && (
+            <small className="listing-payment-period-equivalent">
+              Equivale a {formatPrice(Math.round(period.priceCents / period.months))}/mês
+            </small>
+          )}
         </div>
 
         {paymentConfirmed ? (
@@ -886,7 +898,7 @@ export function ProfessionalSubscriptionPaymentDialog({
           <div className="listing-card-checkout">
             <MercadoPagoCreditCardForm
               publicKey={cardConfig.public_key}
-              amountCents={plan.monthly_price_cents}
+              amountCents={period.priceCents}
               idPrefix="subscription"
               cardholderName={cardholderName}
               documentType={selectedDocumentType}

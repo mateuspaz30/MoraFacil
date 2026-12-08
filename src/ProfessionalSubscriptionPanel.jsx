@@ -9,6 +9,7 @@ import {
   Star,
   UserRound,
 } from 'lucide-react'
+import { useState } from 'react'
 
 const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(new Date(value))
@@ -46,10 +47,21 @@ const getPlanDescription = (index) => [
   'Para grandes oportunidades.',
 ][Math.min(index, 2)]
 
+const billingPeriods = [
+  { id: 'monthly', label: 'Mensal', days: 30, months: 1, discount: 0 },
+  { id: 'quarterly', label: 'Trimestral', days: 90, months: 3, discount: 10 },
+  { id: 'annual', label: 'Anual', days: 365, months: 12, discount: 20 },
+]
+
+const getPeriodPrice = (plan, period) => ({
+  monthly: plan.monthly_price_cents,
+  quarterly: plan.quarterly_price_cents,
+  annual: plan.annual_price_cents,
+})[period]
+
 const getPlanBenefits = (plan) => [
   `Até ${plan.active_listing_limit} anúncios ativos`,
   `Até ${plan.featured_listing_limit} ${plan.featured_listing_limit === 1 ? 'destaque' : 'destaques'}`,
-  `Validade de ${plan.validity_days} dias`,
   plan.verified_badge ? 'Selo verificado incluído' : 'Selo verificado não incluído',
   'Suporte prioritário',
   plan.featured_listing_limit > 0 ? 'Maior visibilidade nos resultados' : 'Perfil profissional',
@@ -72,6 +84,8 @@ export default function ProfessionalSubscriptionPanel({
   now,
   onStartCheckout,
 }) {
+  const [selectedBillingPeriod, setSelectedBillingPeriod] = useState(null)
+  const billingPeriod = selectedBillingPeriod || subscription?.pending_billing_period || subscription?.billing_period || 'monthly'
   const activePlan = plans.find((plan) => plan.id === subscription?.plan_id)
   const pendingPlan = plans.find((plan) => plan.id === subscription?.pending_plan_id)
   const displayPlan = activePlan || pendingPlan
@@ -86,6 +100,8 @@ export default function ProfessionalSubscriptionPanel({
   const featuredPercent = getUsagePercent(featuredCount, displayPlan?.featured_listing_limit)
   const statusLabel = subscriptionStatus(subscription)
   const statusClass = statusTone(subscription)
+  const selectedPeriod = billingPeriods.find((period) => period.id === billingPeriod) || billingPeriods[0]
+  const formatMonthlyEquivalent = (totalCents, months) => formatPrice(Math.round(totalCents / months))
 
   const renderUsage = (label, count, limit, percent, Icon) => (
     <div className="professional-subscription-usage-item">
@@ -176,14 +192,33 @@ export default function ProfessionalSubscriptionPanel({
                   <p>Escolha o plano ideal para o seu momento. Você pode alterar a qualquer momento.</p>
                 </div>
               </div>
+              <div className="professional-subscription-period-selector" role="group" aria-label="Periodicidade dos planos">
+                {billingPeriods.map((period) => (
+                  <button
+                    key={period.id}
+                    type="button"
+                    className={billingPeriod === period.id ? 'active' : ''}
+                    aria-pressed={billingPeriod === period.id}
+                    onClick={() => setSelectedBillingPeriod(period.id)}
+                  >
+                    {period.label}
+                    {period.discount > 0 && <span>Economize {period.discount}%</span>}
+                  </button>
+                ))}
+              </div>
               <div className="professional-subscription-plan-list">
                 {paidPlans.length ? paidPlans.map((plan, index) => {
                   const isPending = subscription?.pending_plan_id === plan.id
                   const isCurrent = subscription?.plan_id === plan.id
-                  const isActiveCurrentPlan = isCurrent && statusClass === 'active'
-                  const canCheckout = Number.isSafeInteger(plan.monthly_price_cents) && plan.monthly_price_cents > 0
+                  const planBillingPeriod = isPending
+                    ? subscription?.pending_billing_period || 'monthly'
+                    : billingPeriod
+                  const period = billingPeriods.find((item) => item.id === planBillingPeriod) || selectedPeriod
+                  const planPriceCents = getPeriodPrice(plan, period.id)
+                  const isActiveCurrentPlan = isCurrent && statusClass === 'active' && (subscription?.billing_period || 'monthly') === period.id
+                  const canCheckout = Number.isSafeInteger(planPriceCents) && planPriceCents > 0
                   const actionLabel = isPending
-                    ? 'Retomar pagamento'
+                    ? `Retomar pagamento · ${period.label.toLocaleLowerCase('pt-BR')}`
                     : !subscription || ['inactive', 'cancelled', 'past_due', 'suspended'].includes(subscription.status)
                       ? isCurrent ? 'Renovar plano' : 'Assinar plano'
                       : isActiveCurrentPlan
@@ -199,9 +234,18 @@ export default function ProfessionalSubscriptionPanel({
                       <div className="professional-subscription-plan-content">
                         <h4>{plan.name}</h4>
                         <p className="professional-subscription-plan-description">{getPlanDescription(index)}</p>
-                        <strong className="professional-subscription-plan-price">
-                          {formatPrice(plan.monthly_price_cents)}<small> / mês</small>
-                        </strong>
+                        <div className="professional-subscription-plan-price-block">
+                          <strong className="professional-subscription-plan-price">
+                            {formatPrice(planPriceCents)}
+                            <small>{period.id === 'monthly' ? ' / mês' : ` / ${period.label.toLocaleLowerCase('pt-BR')}`}</small>
+                          </strong>
+                          {period.id !== 'monthly' && Number.isSafeInteger(planPriceCents) && (
+                            <small className="professional-subscription-period-equivalent">
+                              Equivale a {formatMonthlyEquivalent(planPriceCents, period.months)}/mês
+                            </small>
+                          )}
+                          <span className="professional-subscription-validity">Validade de {period.days} dias</span>
+                        </div>
                         <ul>
                           {getPlanBenefits(plan).map((benefit) => (
                             <li key={benefit}><Check size={17} aria-hidden="true" />{benefit}</li>
@@ -211,7 +255,7 @@ export default function ProfessionalSubscriptionPanel({
                       <button
                         type="button"
                         disabled={!canCheckout || isActiveCurrentPlan || savingPlanId === plan.id}
-                        onClick={() => onStartCheckout(plan)}
+                        onClick={() => onStartCheckout(plan, period.id)}
                       >
                         {savingPlanId === plan.id ? 'Preparando pagamento…' : canCheckout ? actionLabel : 'Preço a definir'}
                       </button>
@@ -231,7 +275,8 @@ export default function ProfessionalSubscriptionPanel({
               <dl className="professional-subscription-summary">
                 <div><dt>Plano</dt><dd>{displayPlan?.name || 'Nenhum plano'}</dd></div>
                 <div><dt>Status</dt><dd className={`professional-subscription-status ${statusClass}`}><span aria-hidden="true" />{statusLabel}</dd></div>
-                <div><dt>Mensalidade</dt><dd>{displayPlan ? formatPrice(displayPlan.monthly_price_cents) : '—'}</dd></div>
+                <div><dt>Valor do ciclo</dt><dd>{displayPlan ? formatPrice(getPeriodPrice(displayPlan, subscription?.billing_period || 'monthly')) : '—'}</dd></div>
+                <div><dt>Periodicidade</dt><dd>{billingPeriods.find((period) => period.id === (subscription?.billing_period || 'monthly'))?.label || 'Mensal'}</dd></div>
                 <div><dt>Próxima renovação</dt><dd>{endDate ? formatDate(endDate) : '—'}</dd></div>
                 <div><dt>Dias restantes</dt><dd>{daysRemaining == null ? '—' : `${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}`}</dd></div>
               </dl>

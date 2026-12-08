@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const checkoutConfigurationVersion = 'professional-subscription-v1'
+const checkoutConfigurationVersion = 'professional-subscription-v2'
 const pixCodeLifetimeMinutes = 5
 const mercadoPagoPixExpirationMinutes = 30
 
@@ -97,6 +97,7 @@ Deno.serve(async (request) => {
 
   let body: {
     planId?: unknown
+    billingPeriod?: unknown
     paymentMethod?: unknown
     attemptKey?: unknown
     action?: unknown
@@ -116,12 +117,16 @@ Deno.serve(async (request) => {
     return respond({ error: 'Corpo da solicitação inválido.' }, 400)
   }
   const planId = typeof body.planId === 'string' ? body.planId.trim() : ''
+  const billingPeriod = typeof body.billingPeriod === 'string' ? body.billingPeriod : 'monthly'
   const paymentMethod = typeof body.paymentMethod === 'string' ? body.paymentMethod : ''
   if (!/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(planId)) {
     return respond({ error: 'Plano inválido.' }, 400)
   }
   if (paymentMethod && !['pix', 'credit_card'].includes(paymentMethod)) {
     return respond({ error: 'Forma de pagamento inválida.' }, 400)
+  }
+  if (!['monthly', 'quarterly', 'annual'].includes(billingPeriod)) {
+    return respond({ error: 'Periodicidade de cobrança inválida.' }, 400)
   }
   if ((paymentMethod === 'pix' && (!isValidUuid(body.attemptKey) || body.action))
     || (paymentMethod === 'credit_card' && !['card_config', 'card_payment'].includes(String(body.action || '')))) {
@@ -137,7 +142,7 @@ Deno.serve(async (request) => {
 
   const { data: transactionId, error: requestError } = await callerClient.rpc(
     'request_professional_subscription_payment',
-    { target_plan_id: planId },
+    { target_plan_id: planId, target_billing_period: billingPeriod },
   )
   if (requestError || typeof transactionId !== 'string') {
     console.error('Falha ao criar solicitação de pagamento de assinatura:', requestError)
@@ -156,7 +161,7 @@ Deno.serve(async (request) => {
       .maybeSingle(),
     serviceClient
       .from('billing_plans')
-    .select('id, plan_code, name, account_type, plan_kind, monthly_price_cents, suggested_monthly_price_cents, active')
+    .select('id, plan_code, name, account_type, plan_kind, monthly_price_cents, quarterly_price_cents, annual_price_cents, suggested_monthly_price_cents, active')
       .eq('id', planId)
       .maybeSingle(),
   ])
@@ -164,10 +169,19 @@ Deno.serve(async (request) => {
     console.error('Falha ao validar a assinatura para checkout:', transactionError || planError)
     return respond({ error: 'Não foi possível validar a cobrança da assinatura.' }, 500)
   }
+  const periodPriceCents = billingPeriod === 'quarterly'
+    ? plan?.quarterly_price_cents
+    : billingPeriod === 'annual'
+      ? plan?.annual_price_cents
+      : plan?.monthly_price_cents
+  const metadata = transaction?.metadata && typeof transaction.metadata === 'object'
+    ? transaction.metadata as Record<string, unknown>
+    : {}
   if (!transaction
     || transaction.transaction_type !== 'subscription'
     || transaction.plan_id !== planId
-    || transaction.amount_cents !== plan?.monthly_price_cents
+    || transaction.amount_cents !== periodPriceCents
+    || (metadata.billing_period || 'monthly') !== billingPeriod
     || !Number.isSafeInteger(transaction.amount_cents)
     || transaction.amount_cents <= 0
     || transaction.currency !== 'BRL'
@@ -176,10 +190,6 @@ Deno.serve(async (request) => {
     || plan.plan_kind !== 'paid') {
     return respond({ error: 'Não há uma cobrança pendente válida para este plano.' }, 409)
   }
-
-  const metadata = transaction.metadata && typeof transaction.metadata === 'object'
-    ? transaction.metadata as Record<string, unknown>
-    : {}
 
   if (paymentMethod === 'credit_card' && body.action === 'card_config') {
     if (metadata.provider_preference_id) {
@@ -272,7 +282,7 @@ Deno.serve(async (request) => {
         body: JSON.stringify({
           transaction_amount: transaction.amount_cents / 100,
           token: cardToken,
-          description: `Assinatura Mora Fácil ${plan.plan_code || plan.id}: ${plan.name}`,
+          description: `Assinatura Mora Fácil ${plan.plan_code || plan.id}: ${plan.name} (${billingPeriod})`,
           installments,
           payment_method_id: paymentMethodId,
           issuer_id: Number(issuerId),
@@ -284,7 +294,7 @@ Deno.serve(async (request) => {
           },
           external_reference: transaction.id,
           notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
-          metadata: { billing_transaction_id: transaction.id, plan_id: plan.id, plan_code: plan.plan_code },
+          metadata: { billing_transaction_id: transaction.id, plan_id: plan.id, plan_code: plan.plan_code, billing_period: billingPeriod },
         }),
       })
     } catch (error) {
@@ -513,7 +523,7 @@ Deno.serve(async (request) => {
         },
         body: JSON.stringify({
           transaction_amount: transaction.amount_cents / 100,
-          description: `Assinatura Mora Fácil ${plan.plan_code || plan.id}: ${plan.name}`,
+          description: `Assinatura Mora Fácil ${plan.plan_code || plan.id}: ${plan.name} (${billingPeriod})`,
           payment_method_id: 'pix',
           payer: {
             email: userData.user.email,
@@ -522,7 +532,7 @@ Deno.serve(async (request) => {
           external_reference: transaction.id,
           notification_url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mercado-pago-webhook`,
           date_of_expiration: providerExpiresAt.toISOString(),
-          metadata: { billing_transaction_id: transaction.id, plan_id: plan.id, plan_code: plan.plan_code },
+          metadata: { billing_transaction_id: transaction.id, plan_id: plan.id, plan_code: plan.plan_code, billing_period: billingPeriod },
         }),
       })
     } catch (error) {
@@ -605,7 +615,7 @@ Deno.serve(async (request) => {
   const preferenceBody = {
     items: [{
       id: transaction.id,
-      title: `Plano Mora Fácil ${plan.plan_code || plan.id}: ${plan.name} (lançamento/fundador)`,
+      title: `Plano Mora Fácil ${plan.plan_code || plan.id}: ${plan.name} (${billingPeriod})`,
       quantity: 1,
       unit_price: transaction.amount_cents / 100,
       currency_id: 'BRL',
@@ -617,6 +627,7 @@ Deno.serve(async (request) => {
       account_type: plan.account_type,
       plan_id: plan.id,
       plan_code: plan.plan_code,
+      billing_period: billingPeriod,
       pricing_basis: 'launch_founder',
     },
     notification_url: webhookUrl,
@@ -668,6 +679,7 @@ Deno.serve(async (request) => {
       metadata: {
         ...metadata,
         checkout_configuration_version: checkoutConfigurationVersion,
+        billing_period: billingPeriod,
         provider_preference_id: preference.id,
         checkout_url: checkoutUrl,
         plan_code: plan.plan_code,
