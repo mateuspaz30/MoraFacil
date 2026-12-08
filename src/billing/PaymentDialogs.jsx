@@ -601,6 +601,7 @@ export function ProfessionalSubscriptionPaymentDialog({
   billingPeriod,
   onClose,
   onStartPayment,
+  onPixExpired,
   onCheckPayment,
   onPaymentApproved,
   cardholderName,
@@ -623,6 +624,7 @@ export function ProfessionalSubscriptionPaymentDialog({
   const [transactionId, setTransactionId] = useState('')
   const [paymentConfirmed, setPaymentConfirmed] = useState(false)
   const cardSubmittingRef = useRef(false)
+  const pixExpiryHandledRef = useRef('')
   const period = ({
     monthly: { label: 'Mensal', days: 30, months: 1, priceCents: plan.monthly_price_cents },
     quarterly: { label: 'Trimestral', days: 90, months: 3, priceCents: plan.quarterly_price_cents },
@@ -645,6 +647,25 @@ export function ProfessionalSubscriptionPaymentDialog({
     const intervalId = window.setInterval(updateCountdown, 1000)
     return () => window.clearInterval(intervalId)
   }, [pixPayment])
+
+  useEffect(() => {
+    if (!pixExpired || !transactionId || !onPixExpired) return undefined
+    const expiryKey = `${transactionId}:${pixPayment?.expires_at || ''}`
+    if (pixExpiryHandledRef.current === expiryKey) return undefined
+    pixExpiryHandledRef.current = expiryKey
+    let active = true
+    onPixExpired(transactionId)
+      .then(async (result) => {
+        if (!active || result?.status !== 'paid') return
+        await onPaymentApproved(plan, billingPeriod)
+        if (active) setPaymentConfirmed(true)
+      })
+      .catch((error) => {
+        console.error('Falha ao encerrar o Pix expirado da assinatura:', error)
+        if (active) setPaymentError(`Não foi possível encerrar o Pix expirado. ${error.message}`)
+      })
+    return () => { active = false }
+  }, [billingPeriod, onPaymentApproved, onPixExpired, pixExpired, pixPayment?.expires_at, plan, transactionId])
 
   useEffect(() => {
     if (!transactionId || paymentConfirmed) return undefined
@@ -816,11 +837,13 @@ export function ProfessionalSubscriptionPaymentDialog({
 
   const statusHeading = paymentConfirmed
     ? 'Pagamento confirmado'
-    : cardPayment || pixPayment
-      ? 'Aguardando confirmação'
-      : paymentStartingMethod
-        ? 'Processando pagamento'
-        : 'Pagamento seguro'
+    : pixExpired
+      ? 'Pix expirado'
+      : cardPayment || pixPayment
+        ? 'Aguardando confirmação'
+        : paymentStartingMethod
+          ? 'Processando pagamento'
+          : 'Pagamento seguro'
 
   return (
     <div className="property-modal-backdrop listing-payment-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -840,7 +863,9 @@ export function ProfessionalSubscriptionPaymentDialog({
             : cardPayment
               ? 'O Mercado Pago está processando o cartão. A assinatura será atualizada assim que o pagamento for confirmado.'
               : pixPayment
-                ? 'Pague o Pix abaixo. A confirmação será consultada automaticamente.'
+                ? pixExpired
+                  ? 'Este código Pix expirou. A cobrança será encerrada e você pode iniciar um novo checkout.'
+                  : 'Pague o Pix abaixo. A confirmação será consultada automaticamente.'
                 : 'Escolha uma forma de pagamento. Os dados do cartão são processados pelo Mercado Pago e não são armazenados pelo Mora Fácil.'}</p>
         </div>
 

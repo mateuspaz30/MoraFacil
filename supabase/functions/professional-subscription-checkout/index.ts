@@ -98,6 +98,7 @@ Deno.serve(async (request) => {
   let body: {
     planId?: unknown
     billingPeriod?: unknown
+    transactionId?: unknown
     paymentMethod?: unknown
     attemptKey?: unknown
     action?: unknown
@@ -119,6 +120,8 @@ Deno.serve(async (request) => {
   const planId = typeof body.planId === 'string' ? body.planId.trim() : ''
   const billingPeriod = typeof body.billingPeriod === 'string' ? body.billingPeriod : 'monthly'
   const paymentMethod = typeof body.paymentMethod === 'string' ? body.paymentMethod : ''
+  const action = typeof body.action === 'string' ? body.action : ''
+  const targetTransactionId = typeof body.transactionId === 'string' ? body.transactionId : ''
   if (!/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(planId)) {
     return respond({ error: 'Plano inválido.' }, 400)
   }
@@ -128,8 +131,11 @@ Deno.serve(async (request) => {
   if (!['monthly', 'quarterly', 'annual'].includes(billingPeriod)) {
     return respond({ error: 'Periodicidade de cobrança inválida.' }, 400)
   }
-  if ((paymentMethod === 'pix' && (!isValidUuid(body.attemptKey) || body.action))
-    || (paymentMethod === 'credit_card' && !['card_config', 'card_payment'].includes(String(body.action || '')))) {
+  if ((action === 'expire_pix' && (paymentMethod || !isValidUuid(targetTransactionId)))
+    || (action && action !== 'expire_pix'
+      && (paymentMethod !== 'credit_card' || !['card_config', 'card_payment'].includes(action)))
+    || (paymentMethod === 'pix' && (!isValidUuid(body.attemptKey) || action))
+    || (paymentMethod === 'credit_card' && !['card_config', 'card_payment'].includes(action))) {
     return respond({ error: 'A solicitação de pagamento está inválida.' }, 400)
   }
 
@@ -140,6 +146,153 @@ Deno.serve(async (request) => {
   const { data: userData, error: authError } = await callerClient.auth.getUser()
   if (authError || !userData.user) return respond({ error: 'Sessão inválida. Entre novamente.' }, 401)
 
+  const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+
+  if (action === 'expire_pix') {
+    const [{ data: transaction, error: transactionError }, { data: subscription, error: subscriptionError }] = await Promise.all([
+      serviceClient
+        .from('billing_transactions')
+        .select('id, user_id, plan_id, transaction_type, amount_cents, currency, status, payment_method, metadata')
+        .eq('id', targetTransactionId)
+        .eq('user_id', userData.user.id)
+        .maybeSingle(),
+      serviceClient
+        .from('user_subscriptions')
+        .select('pending_plan_id, pending_billing_period')
+        .eq('user_id', userData.user.id)
+        .maybeSingle(),
+    ])
+    if (transactionError || subscriptionError) {
+      console.error('Falha ao carregar o Pix expirado da assinatura:', transactionError || subscriptionError)
+      return respond({ error: 'Não foi possível verificar o Pix da assinatura.' }, 500)
+    }
+    if (!transaction
+      || transaction.transaction_type !== 'subscription'
+      || transaction.plan_id !== planId) {
+      return respond({ error: 'A cobrança Pix não corresponde à assinatura selecionada.' }, 404)
+    }
+    const metadata = transaction.metadata && typeof transaction.metadata === 'object'
+      ? transaction.metadata as Record<string, unknown>
+      : {}
+    if (transaction.status === 'pago') return respond({ status: 'paid', transaction_id: transaction.id })
+    if (transaction.status === 'cancelado' && metadata.pix_expired_at) {
+      return respond({ status: 'expired', transaction_id: transaction.id })
+    }
+    if (!['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction.status)
+      || transaction.payment_method !== 'pix'
+      || subscription?.pending_plan_id !== planId
+      || (subscription?.pending_billing_period || 'monthly') !== billingPeriod
+      || (metadata.billing_period || 'monthly') !== billingPeriod) {
+      return respond({ error: 'O Pix não está mais aguardando confirmação para esta assinatura.' }, 409)
+    }
+
+    const paymentId = typeof metadata.pix_payment_id === 'string' ? metadata.pix_payment_id : ''
+    const pixExpiresAt = typeof metadata.pix_expires_at === 'string'
+      ? Date.parse(metadata.pix_expires_at)
+      : Number.NaN
+    if (!/^\d+$/.test(paymentId) || !Number.isFinite(pixExpiresAt)) {
+      return respond({ error: 'O Pix não contém os dados necessários para verificar sua expiração.' }, 409)
+    }
+    if (pixExpiresAt > Date.now()) return respond({ status: 'pending', transaction_id: transaction.id })
+
+    let paymentResponse: Response
+    try {
+      paymentResponse = await fetch(
+        `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      )
+    } catch (error) {
+      console.error('Falha ao consultar o Pix expirado da assinatura:', error)
+      return respond({ error: 'Não foi possível verificar o Pix expirado. Tente novamente.' }, 502)
+    }
+    if (!paymentResponse.ok) {
+      console.error('Mercado Pago recusou a consulta do Pix expirado da assinatura:', paymentResponse.status)
+      return respond({ error: 'Não foi possível verificar o Pix antes de liberar o plano.' }, 502)
+    }
+    const payment = await paymentResponse.json()
+    const expectedCollectorId = Deno.env.get('MERCADO_PAGO_COLLECTOR_ID')?.trim()
+    if (String(payment.id) !== paymentId
+      || payment.external_reference !== transaction.id
+      || payment.payment_method_id !== 'pix'
+      || payment.currency_id !== 'BRL'
+      || Math.round(Number(payment.transaction_amount) * 100) !== transaction.amount_cents
+      || payment.live_mode !== (mode === 'production')
+      || (expectedCollectorId && String(payment.collector_id) !== expectedCollectorId)) {
+      console.error('Mercado Pago retornou dados incompatíveis para o Pix expirado da assinatura.')
+      return respond({ error: 'O Pix retornou dados que não correspondem à cobrança.' }, 502)
+    }
+    if (payment.status === 'approved') {
+      const { error: confirmationError } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+        target_transaction_id: transaction.id,
+        external_payment_id: paymentId,
+        selected_payment_method: 'pix',
+      })
+      if (confirmationError) {
+        console.error('Falha ao confirmar o Pix aprovado durante a expiração:', confirmationError)
+        return respond({ error: 'O Pix foi pago, mas não foi possível atualizar a assinatura.' }, 500)
+      }
+      return respond({ status: 'paid', transaction_id: transaction.id })
+    }
+    if (['pending', 'in_process'].includes(payment.status)) {
+      let cancellationResponse: Response
+      try {
+        cancellationResponse = await fetch(
+          `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
+          {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+              'X-Idempotency-Key': `professional-subscription-pix-expire:${paymentId}`,
+            },
+            body: JSON.stringify({ status: 'cancelled' }),
+          },
+        )
+      } catch (error) {
+        console.error('Falha ao cancelar o Pix expirado da assinatura:', error)
+        return respond({ error: 'Não foi possível cancelar o Pix expirado. Tente novamente.' }, 502)
+      }
+      if (!cancellationResponse.ok) {
+        console.error('Mercado Pago recusou o cancelamento do Pix expirado da assinatura:', cancellationResponse.status)
+        return respond({ error: 'O Pix ainda não foi encerrado pelo Mercado Pago. Tente novamente.' }, 409)
+      }
+      const cancelledPayment = await cancellationResponse.json()
+      if (cancelledPayment.status === 'approved') {
+        const { error: confirmationError } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+          target_transaction_id: transaction.id,
+          external_payment_id: paymentId,
+          selected_payment_method: 'pix',
+        })
+        if (confirmationError) {
+          console.error('Falha ao confirmar o Pix aprovado durante o cancelamento:', confirmationError)
+          return respond({ error: 'O Pix foi pago, mas não foi possível atualizar a assinatura.' }, 500)
+        }
+        return respond({ status: 'paid', transaction_id: transaction.id })
+      }
+      if (!['cancelled', 'canceled'].includes(cancelledPayment.status)) {
+        return respond({ error: 'O Pix ainda não foi encerrado pelo Mercado Pago.' }, 409)
+      }
+    } else if (!['cancelled', 'canceled', 'rejected'].includes(payment.status)) {
+      return respond({ error: 'O Pix ainda está sendo processado pelo Mercado Pago.' }, 409)
+    }
+
+    const { data: expiryStatus, error: expiryError } = await serviceClient.rpc(
+      'expire_professional_subscription_pix',
+      { target_transaction_id: transaction.id },
+    )
+    if (expiryError) {
+      console.error('Falha ao resetar a assinatura após expirar o Pix:', expiryError)
+      return respond({ error: 'O Pix foi encerrado, mas não foi possível liberar a assinatura.' }, 500)
+    }
+    if (!['expired', 'paid', 'pending'].includes(expiryStatus)) {
+      console.error('O banco retornou um estado de expiração desconhecido para o Pix da assinatura.')
+      return respond({ error: 'Não foi possível confirmar o estado do Pix expirado.' }, 500)
+    }
+    return respond({ status: expiryStatus, transaction_id: transaction.id })
+  }
+
   const { data: transactionId, error: requestError } = await callerClient.rpc(
     'request_professional_subscription_payment',
     { target_plan_id: planId, target_billing_period: billingPeriod },
@@ -149,9 +302,6 @@ Deno.serve(async (request) => {
     return respond({ error: requestError?.message || 'Não foi possível iniciar esta assinatura.' }, 409)
   }
 
-  const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
   const [{ data: transaction, error: transactionError }, { data: plan, error: planError }] = await Promise.all([
     serviceClient
       .from('billing_transactions')

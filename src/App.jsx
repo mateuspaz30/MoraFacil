@@ -10,7 +10,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
+import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
 import { IndividualListingPaymentDialog, ProfessionalSubscriptionPaymentDialog } from './billing/PaymentDialogs.jsx'
 import { hasValidCnpj, hasValidCpf, onlyDigits } from './billing/paymentValidation.js'
 import AdminPanel from './AdminPanel.jsx'
@@ -1461,14 +1461,49 @@ function App() {
       setProfessionalBillingLoading(true)
       setProfessionalBillingError('')
       try {
-        const { subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType)
+        let { subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType)
+        let expiryWarning = ''
+        if (subscription?.pending_plan_id) {
+          const pendingPeriod = subscription.pending_billing_period || 'monthly'
+          const { data: pendingTransaction, error: pendingTransactionError } = await supabase
+            .from('billing_transactions')
+            .select('id, payment_method, metadata')
+            .eq('user_id', authUser.id)
+            .eq('plan_id', subscription.pending_plan_id)
+            .eq('transaction_type', 'subscription')
+            .in('status', ['pendente_pagamento', 'aguardando_confirmacao'])
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+          if (pendingTransactionError) throw pendingTransactionError
+          const pixExpiresAt = Date.parse(pendingTransaction?.metadata?.pix_expires_at || '')
+          if (pendingTransaction?.payment_method === 'pix'
+            && Number.isFinite(pixExpiresAt)
+            && pixExpiresAt <= Date.now()) {
+            try {
+              const expiry = await expireProfessionalSubscriptionPix(
+                supabase,
+                pendingTransaction.id,
+                subscription.pending_plan_id,
+                pendingPeriod,
+              )
+              if (['expired', 'paid'].includes(expiry?.status)) {
+                ({ subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType))
+              }
+            } catch (error) {
+              console.error('Falha ao limpar a assinatura após expirar o Pix:', error)
+              expiryWarning = `Não foi possível encerrar automaticamente o Pix expirado. ${error.message}`
+            }
+          }
+        }
         if (!active) return
         setProfessionalSubscription(subscription)
         setProfessionalPlans(plans)
+        setProfessionalBillingError(expiryWarning)
       } catch (error) {
         console.error('Falha ao carregar assinatura profissional:', error)
         if (active) {
-          setProfessionalBillingError(`Não foi possível carregar assinatura e planos. Execute as migrações supabase/migrations/20261211_professional_subscription_management.sql e supabase/migrations/20261219_professional_subscription_billing_periods.sql no Supabase. ${error.message}`)
+          setProfessionalBillingError(`Não foi possível carregar assinatura e planos. Verifique as migrações do Supabase e a publicação da Edge Function professional-subscription-checkout. ${error.message}`)
         }
       } finally {
         if (active) setProfessionalBillingLoading(false)
@@ -3327,6 +3362,28 @@ function App() {
     const periodLabel = ({ monthly: 'mensal', quarterly: 'trimestral', annual: 'anual' })[billingPeriod] || 'mensal'
     setProfessionalBillingMessage(`Pagamento confirmado. O plano “${plan.name}” está ativo no ciclo ${periodLabel}.`)
   }, [authUser])
+
+  const expireProfessionalPlanPix = useCallback(async (transactionId) => {
+    if (!supabase || !authUser || !professionalPaymentPlan) {
+      throw new Error('Não foi possível identificar a cobrança Pix da assinatura.')
+    }
+    const result = await expireProfessionalSubscriptionPix(
+      supabase,
+      transactionId,
+      professionalPaymentPlan.id,
+      professionalPaymentPeriod,
+    )
+    if (['expired', 'paid'].includes(result?.status)) {
+      const { data, error } = await supabase
+        .from('user_subscriptions')
+        .select('*')
+        .eq('user_id', authUser.id)
+        .maybeSingle()
+      if (error) throw error
+      setProfessionalSubscription(data)
+    }
+    return result
+  }, [authUser, professionalPaymentPeriod, professionalPaymentPlan])
 
   const releaseAdminListingWithoutCharge = async (listing) => {
     if (!supabase || !authUser || !isAdmin) return false
@@ -6689,6 +6746,7 @@ function App() {
           billingPeriod={professionalPaymentPeriod}
           onClose={() => setProfessionalPaymentPlan(null)}
           onStartPayment={startProfessionalPlanPayment}
+          onPixExpired={expireProfessionalPlanPix}
           onCheckPayment={checkProfessionalSubscriptionPayment}
           onPaymentApproved={refreshProfessionalSubscription}
           cardholderName={accountUserProfile?.tipo_usuario === 'imobiliaria'

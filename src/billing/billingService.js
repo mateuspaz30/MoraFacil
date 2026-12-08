@@ -63,11 +63,12 @@ export async function updateProfessionalPlan(client, plan) {
 }
 
 export async function startProfessionalSubscriptionCheckout(client, planId, paymentMethod, attemptKey, options = {}) {
-  const { action, cardPayment, billingPeriod = 'monthly' } = options
+  const { action, cardPayment, billingPeriod = 'monthly', transactionId } = options
   const { data, error } = await client.functions.invoke('professional-subscription-checkout', {
     body: {
       planId,
       billingPeriod,
+      ...(transactionId ? { transactionId } : {}),
       ...(paymentMethod ? { paymentMethod } : {}),
       ...(attemptKey ? { attemptKey } : {}),
       ...(action ? { action } : {}),
@@ -83,6 +84,14 @@ export async function startProfessionalSubscriptionCheckout(client, planId, paym
     throw error
   }
   return data
+}
+
+export async function expireProfessionalSubscriptionPix(client, transactionId, planId, billingPeriod) {
+  return startProfessionalSubscriptionCheckout(client, planId, undefined, undefined, {
+    action: 'expire_pix',
+    billingPeriod,
+    transactionId,
+  })
 }
 
 export async function requestIndividualListingReactivation(client, listingId) {
