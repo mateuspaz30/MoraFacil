@@ -154,7 +154,7 @@ Deno.serve(async (request) => {
     const [{ data: transaction, error: transactionError }, { data: subscription, error: subscriptionError }] = await Promise.all([
       serviceClient
         .from('billing_transactions')
-        .select('id, user_id, plan_id, transaction_type, amount_cents, currency, status, payment_method, metadata')
+        .select('id, user_id, plan_id, transaction_type, amount_cents, currency, status, payment_method, provider, created_at, metadata')
         .eq('id', targetTransactionId)
         .eq('user_id', userData.user.id)
         .maybeSingle(),
@@ -177,15 +177,49 @@ Deno.serve(async (request) => {
       ? transaction.metadata as Record<string, unknown>
       : {}
     if (transaction.status === 'pago') return respond({ status: 'paid', transaction_id: transaction.id })
-    if (transaction.status === 'cancelado' && metadata.pix_expired_at) {
+    if (transaction.status === 'cancelado'
+      && (metadata.pix_expired_at || metadata.checkout_expired_at)) {
       return respond({ status: 'expired', transaction_id: transaction.id })
     }
     if (!['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction.status)
-      || transaction.payment_method !== 'pix'
       || subscription?.pending_plan_id !== planId
       || (subscription?.pending_billing_period || 'monthly') !== billingPeriod
       || (metadata.billing_period || 'monthly') !== billingPeriod) {
-      return respond({ error: 'O Pix não está mais aguardando confirmação para esta assinatura.' }, 409)
+      return respond({ error: 'O checkout não está mais pendente para esta assinatura.' }, 409)
+    }
+
+    const hasExternalCheckout = [
+      'provider_preference_id',
+      'pix_payment_id',
+      'pix_attempt_key',
+      'card_payment_id',
+      'card_payment_attempt_key',
+    ].some((key) => Boolean(metadata[key]))
+    if (transaction.payment_method === null && transaction.provider === null && !hasExternalCheckout) {
+      const createdAt = Date.parse(transaction.created_at)
+      if (!Number.isFinite(createdAt)) {
+        return respond({ error: 'Não foi possível verificar quando o checkout foi iniciado.' }, 409)
+      }
+      if (createdAt > Date.now() - 5 * 60 * 1000) {
+        return respond({ status: 'pending', transaction_id: transaction.id })
+      }
+      const { data: expiryStatus, error: expiryError } = await serviceClient.rpc(
+        'expire_professional_subscription_pix',
+        { target_transaction_id: transaction.id },
+      )
+      if (expiryError) {
+        console.error('Falha ao liberar a assinatura após um checkout abandonado:', expiryError)
+        return respond({ error: 'O checkout abandonado não pôde ser liberado.' }, 500)
+      }
+      if (!['expired', 'paid', 'pending'].includes(expiryStatus)) {
+        console.error('O banco retornou um estado desconhecido para o checkout abandonado.')
+        return respond({ error: 'Não foi possível confirmar o estado do checkout.' }, 500)
+      }
+      return respond({ status: expiryStatus, transaction_id: transaction.id })
+    }
+
+    if (transaction.payment_method !== 'pix') {
+      return respond({ error: 'O checkout possui uma tentativa de pagamento ativa e não pode ser encerrado.' }, 409)
     }
 
     const paymentId = typeof metadata.pix_payment_id === 'string' ? metadata.pix_payment_id : ''

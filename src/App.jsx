@@ -1457,17 +1457,31 @@ function App() {
     }
 
     let active = true
+    let expiryTimeoutId
+    let expiryWarning = ''
+    const reconcileExpiredCheckout = async (transactionId, planId, billingPeriod) => {
+      if (!active) return null
+      try {
+        const expiry = await expireProfessionalSubscriptionPix(supabase, transactionId, planId, billingPeriod)
+        if (!['expired', 'paid'].includes(expiry?.status)) return null
+        return await loadProfessionalBillingData(supabase, authUser.id, profileType)
+      } catch (error) {
+        console.error('Falha ao limpar a assinatura após expirar o checkout:', error)
+        expiryWarning = `Não foi possível encerrar automaticamente o checkout expirado. ${error.message}`
+        if (active) setProfessionalBillingError(expiryWarning)
+        return null
+      }
+    }
     const loadProfessionalBilling = async () => {
       setProfessionalBillingLoading(true)
       setProfessionalBillingError('')
       try {
         let { subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType)
-        let expiryWarning = ''
         if (subscription?.pending_plan_id) {
           const pendingPeriod = subscription.pending_billing_period || 'monthly'
           const { data: pendingTransaction, error: pendingTransactionError } = await supabase
             .from('billing_transactions')
-            .select('id, payment_method, metadata')
+            .select('id, payment_method, provider, created_at, metadata')
             .eq('user_id', authUser.id)
             .eq('plan_id', subscription.pending_plan_id)
             .eq('transaction_type', 'subscription')
@@ -1477,22 +1491,46 @@ function App() {
             .maybeSingle()
           if (pendingTransactionError) throw pendingTransactionError
           const pixExpiresAt = Date.parse(pendingTransaction?.metadata?.pix_expires_at || '')
-          if (pendingTransaction?.payment_method === 'pix'
-            && Number.isFinite(pixExpiresAt)
-            && pixExpiresAt <= Date.now()) {
-            try {
-              const expiry = await expireProfessionalSubscriptionPix(
-                supabase,
+          const createdAt = Date.parse(pendingTransaction?.created_at || '')
+          const hasExternalAttempt = [
+            'provider_preference_id',
+            'pix_payment_id',
+            'pix_attempt_key',
+            'card_payment_id',
+            'card_payment_attempt_key',
+          ].some((key) => Boolean(pendingTransaction?.metadata?.[key]))
+          const abandonedCheckoutExpiresAt = pendingTransaction?.payment_method === null
+            && pendingTransaction?.provider === null
+            && !hasExternalAttempt
+            && Number.isFinite(createdAt)
+            ? createdAt + 5 * 60 * 1000
+            : Number.NaN
+          const checkoutExpiresAt = pendingTransaction?.payment_method === 'pix'
+            ? pixExpiresAt
+            : abandonedCheckoutExpiresAt
+          if (pendingTransaction && Number.isFinite(checkoutExpiresAt)) {
+            if (checkoutExpiresAt <= Date.now()) {
+              const refreshedBilling = await reconcileExpiredCheckout(
                 pendingTransaction.id,
                 subscription.pending_plan_id,
                 pendingPeriod,
               )
-              if (['expired', 'paid'].includes(expiry?.status)) {
-                ({ subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType))
+              if (refreshedBilling) {
+                subscription = refreshedBilling.subscription
+                plans = refreshedBilling.plans
               }
-            } catch (error) {
-              console.error('Falha ao limpar a assinatura após expirar o Pix:', error)
-              expiryWarning = `Não foi possível encerrar automaticamente o Pix expirado. ${error.message}`
+            } else {
+              expiryTimeoutId = window.setTimeout(async () => {
+                const refreshedBilling = await reconcileExpiredCheckout(
+                  pendingTransaction.id,
+                  subscription.pending_plan_id,
+                  pendingPeriod,
+                )
+                if (!active || !refreshedBilling) return
+                setProfessionalSubscription(refreshedBilling.subscription)
+                setProfessionalPlans(refreshedBilling.plans)
+                setProfessionalBillingError('')
+              }, checkoutExpiresAt - Date.now())
             }
           }
         }
@@ -1511,7 +1549,10 @@ function App() {
     }
 
     loadProfessionalBilling()
-    return () => { active = false }
+    return () => {
+      active = false
+      if (expiryTimeoutId) window.clearTimeout(expiryTimeoutId)
+    }
   }, [authUser, userProfile, accountSection])
 
   useEffect(() => {
