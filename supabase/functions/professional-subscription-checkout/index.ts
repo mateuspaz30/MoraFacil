@@ -208,7 +208,12 @@ Deno.serve(async (request) => {
         { target_transaction_id: transaction.id },
       )
       if (expiryError) {
-        console.error('Falha ao liberar a assinatura após um checkout abandonado:', expiryError)
+        console.error('Falha ao liberar a assinatura após um checkout abandonado:', {
+          code: expiryError.code,
+          message: expiryError.message,
+          details: expiryError.details,
+          hint: expiryError.hint,
+        })
         return respond({ error: 'O checkout abandonado não pôde ser liberado.' }, 500)
       }
       if (!['expired', 'paid', 'pending'].includes(expiryStatus)) {
