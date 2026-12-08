@@ -883,6 +883,14 @@
   box-shadow: 0 24px 70px rgba(15, 23, 42, 0.32);
 }
 
+.listing-payment-dialog:has(.listing-card-checkout) {
+  width: min(640px, 100%);
+  max-height: min(92vh, 860px);
+  max-height: min(92dvh, 860px);
+  padding: clamp(20px, 3vw, 30px);
+  overscroll-behavior: contain;
+}
+
 .listing-payment-heading {
   display: flex;
   align-items: flex-start;
@@ -1097,14 +1105,14 @@
 
 .listing-card-checkout {
   display: grid;
-  gap: 14px;
-  margin-top: 16px;
+  gap: 16px;
+  margin-top: 18px;
 }
 
 .listing-card-form,
 .listing-card-fields {
   display: grid;
-  gap: 13px;
+  gap: 16px;
 }
 
 .listing-card-form.is-processing .listing-card-fields {
@@ -1115,7 +1123,8 @@
 .listing-card-field-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
+  align-items: start;
+  gap: 16px;
 }
 
 .listing-card-field {
@@ -1161,8 +1170,13 @@
 
 .listing-card-secure-field iframe {
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   border: 0;
+}
+
+.listing-card-submit {
+  width: 100%;
+  min-height: 52px;
 }
 
 .listing-card-security-note {
@@ -1255,15 +1269,21 @@
 }
 
 .listing-card-back {
-  justify-self: center;
-  border: 0;
-  padding: 6px 10px;
-  background: transparent;
+  justify-self: stretch;
+  min-height: 44px;
+  border: 1px solid #d5dee8;
+  border-radius: 9px;
+  padding: 10px 14px;
+  background: #f8fafc;
   color: #0a3d74;
   font: inherit;
   font-size: 0.82rem;
   font-weight: 750;
   cursor: pointer;
+}
+
+.listing-card-back:hover:not(:disabled) {
+  background: #f0f7ff;
 }
 
 .listing-payment-error {
@@ -1474,6 +1494,11 @@
 
   .listing-payment-dialog {
     padding: 18px;
+  }
+
+  .listing-payment-dialog:has(.listing-card-checkout) {
+    max-height: calc(100dvh - 24px);
+    padding: 20px 16px;
   }
 
   .listing-payment-progress {

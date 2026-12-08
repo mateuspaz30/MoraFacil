@@ -24,8 +24,29 @@ const loadMercadoPagoSdk = () => {
   return mercadoPagoSdkPromise
 }
 
-function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholderName, cpf, documentType = 'CPF', documentNumber = cpf, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
+const formatIdentificationNumber = (value, documentType) => {
+  const digits = onlyDigits(value).slice(0, documentType === 'CNPJ' ? 14 : 11)
+  if (documentType === 'CNPJ') {
+    if (digits.length <= 2) return digits
+    if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`
+    if (digits.length <= 8) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`
+    if (digits.length <= 12) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`
+  }
+  if (digits.length <= 3) return digits
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`
+  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`
+}
+
+function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholderName, cpf, documentType = 'CPF', documentNumber = cpf, allowDocumentTypeChange = false, onDocumentTypeChange, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
   const callbacksRef = useRef({ onSubmit, onReady, onSdkError })
+  const [documentNumberValue, setDocumentNumberValue] = useState(() => {
+    const digits = onlyDigits(documentNumber || '')
+    return digits.length === (documentType === 'CNPJ' ? 14 : 11)
+      ? formatIdentificationNumber(digits, documentType)
+      : ''
+  })
   const formId = `${idPrefix}-credit-card-form`
   const fieldId = useCallback((name) => `${idPrefix}-${name}`, [idPrefix])
 
@@ -41,10 +62,14 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
         if (!active) return
         const sdk = new MercadoPago(publicKey, { locale: 'pt-BR' })
         const identificationTypes = await sdk.getIdentificationTypes()
-        const identificationType = Array.isArray(identificationTypes)
-          ? identificationTypes.find((item) => item.id === documentType)
-          : null
-        if (!identificationType) {
+        const availableIdentificationTypes = Array.isArray(identificationTypes)
+          ? identificationTypes.filter((item) => (
+            allowDocumentTypeChange
+              ? ['CPF', 'CNPJ'].includes(item.id)
+              : item.id === documentType
+          ))
+          : []
+        if (!availableIdentificationTypes.some((item) => item.id === documentType)) {
           callbacksRef.current.onSdkError(`O Mercado Pago não disponibilizou o tipo de documento ${documentType} para esta conta.`)
           return
         }
@@ -53,8 +78,8 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
           callbacksRef.current.onSdkError('Não foi possível preparar o campo de documento do cartão.')
           return
         }
-        identificationTypeSelect.replaceChildren(new Option(identificationType.name, identificationType.id))
-        identificationTypeSelect.value = identificationType.id
+        identificationTypeSelect.replaceChildren(...availableIdentificationTypes.map((item) => new Option(item.name, item.id)))
+        identificationTypeSelect.value = documentType
         cardForm = sdk.cardForm({
           amount: (amountCents / 100).toFixed(2),
           iframe: true,
@@ -103,7 +128,7 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
       active = false
       cardForm?.unmount()
     }
-  }, [amountCents, documentType, fieldId, formId, idPrefix, publicKey])
+  }, [allowDocumentTypeChange, amountCents, documentType, fieldId, formId, idPrefix, publicKey])
 
   return (
     <form
@@ -142,7 +167,18 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
         <div className="listing-card-field-row">
           <label className="listing-card-field">
             <span>Tipo de documento</span>
-            <select id={fieldId('card-identification-type')} name="identificationType" data-checkout="identificationType" defaultValue={documentType} required />
+            <select
+              id={fieldId('card-identification-type')}
+              name="identificationType"
+              data-checkout="identificationType"
+              value={documentType}
+              onChange={(event) => {
+                if (event.target.value === documentType) return
+                setDocumentNumberValue('')
+                onDocumentTypeChange?.(event.target.value)
+              }}
+              required
+            />
           </label>
           <label className="listing-card-field">
             <span>Documento do titular ({documentType})</span>
@@ -153,26 +189,28 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
               type="text"
               inputMode="numeric"
               autoComplete="off"
-              maxLength={documentType === 'CNPJ' ? 14 : 11}
-              pattern={documentType === 'CNPJ' ? '[0-9]{14}' : '[0-9]{11}'}
-              placeholder="Somente números"
-              defaultValue={onlyDigits(documentNumber || '').slice(0, documentType === 'CNPJ' ? 14 : 11)}
+              maxLength={documentType === 'CNPJ' ? 18 : 14}
+              placeholder={documentType === 'CNPJ' ? '00.000.000/0000-00' : '000.000.000-00'}
+              value={documentNumberValue}
+              onChange={(event) => setDocumentNumberValue(formatIdentificationNumber(event.target.value, documentType))}
               required
             />
           </label>
         </div>
-        <label className="listing-card-field">
-          <span>Banco emissor</span>
-          <select id={fieldId('card-issuer')} name="issuer" data-checkout="issuer" defaultValue="" required>
-            <option value="">Selecione o emissor</option>
-          </select>
-        </label>
-        <label className="listing-card-field">
-          <span>Parcelas</span>
-          <select id={fieldId('card-installments')} name="installments" data-checkout="installments" defaultValue="" required>
-            <option value="">Selecione as parcelas</option>
-          </select>
-        </label>
+        <div className="listing-card-field-row">
+          <label className="listing-card-field">
+            <span>Banco emissor</span>
+            <select id={fieldId('card-issuer')} name="issuer" data-checkout="issuer" defaultValue="" required>
+              <option value="">Selecione o emissor</option>
+            </select>
+          </label>
+          <label className="listing-card-field">
+            <span>Parcelas</span>
+            <select id={fieldId('card-installments')} name="installments" data-checkout="installments" defaultValue="" required>
+              <option value="">Selecione as parcelas</option>
+            </select>
+          </label>
+        </div>
       </div>
       <input id={fieldId('cardholder-email')} name="cardholderEmail" data-checkout="cardholderEmail" type="hidden" defaultValue={email} />
       <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.</p>
@@ -570,6 +608,7 @@ export function ProfessionalSubscriptionPaymentDialog({
   email,
 }) {
   const [paymentStartingMethod, setPaymentStartingMethod] = useState('')
+  const [selectedDocumentType, setSelectedDocumentType] = useState(documentType === 'CNPJ' ? 'CNPJ' : 'CPF')
   const [paymentError, setPaymentError] = useState('')
   const [pixPayment, setPixPayment] = useState(null)
   const [pixAttemptKey, setPixAttemptKey] = useState(() => crypto.randomUUID())
@@ -663,6 +702,7 @@ export function ProfessionalSubscriptionPaymentDialog({
   const requestCardConfiguration = async () => {
     setPaymentStartingMethod('credit_card')
     setPaymentError('')
+    setSelectedDocumentType(documentType === 'CNPJ' ? 'CNPJ' : 'CPF')
     try {
       const result = await onStartPayment(plan, 'credit_card', undefined, undefined, 'card_config')
       if (result?.status === 'pending' && result.transaction_id) {
@@ -724,14 +764,14 @@ export function ProfessionalSubscriptionPaymentDialog({
       return
     }
     const payerDocument = onlyDigits(cardData.identificationNumber || '')
-    const validDocument = documentType === 'CNPJ'
+    const validDocument = selectedDocumentType === 'CNPJ'
       ? hasValidCnpj(payerDocument)
       : hasValidCpf(payerDocument)
     if (!validDocument) {
-      setPaymentError(`Informe um ${documentType} válido para o titular do cartão.`)
+      setPaymentError(`Informe um ${selectedDocumentType} válido para o titular do cartão.`)
       return
     }
-    if (cardData.identificationType !== documentType
+    if (cardData.identificationType !== selectedDocumentType
       || !cardData.token
       || !cardData.paymentMethodId
       || !cardData.issuerId
@@ -849,8 +889,14 @@ export function ProfessionalSubscriptionPaymentDialog({
               amountCents={plan.monthly_price_cents}
               idPrefix="subscription"
               cardholderName={cardholderName}
-              documentType={documentType}
+              documentType={selectedDocumentType}
               documentNumber={documentNumber}
+              allowDocumentTypeChange
+              onDocumentTypeChange={(value) => {
+                setSelectedDocumentType(value)
+                setCardFormReady(false)
+                setPaymentError('')
+              }}
               email={email}
               busy={paymentStartingMethod === 'credit_card'}
               ready={cardFormReady}
