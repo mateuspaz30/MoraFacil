@@ -39,7 +39,7 @@ const formatIdentificationNumber = (value, documentType) => {
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`
 }
 
-function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholderName, cpf, documentType = 'CPF', documentNumber = cpf, allowDocumentTypeChange = false, onDocumentTypeChange, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
+function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholderName, cpf, documentType = 'CPF', documentNumber = cpf, allowDocumentTypeChange = false, onDocumentTypeChange, showSecurityNote = true, email, busy, ready, retryPending, onSubmit, onReady, onSdkError }) {
   const callbacksRef = useRef({ onSubmit, onReady, onSdkError })
   const [documentNumberValue, setDocumentNumberValue] = useState(() => {
     const digits = onlyDigits(documentNumber || '')
@@ -213,7 +213,7 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
         </div>
       </div>
       <input id={fieldId('cardholder-email')} name="cardholderEmail" data-checkout="cardholderEmail" type="hidden" defaultValue={email} />
-      <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.</p>
+      {showSecurityNote && <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.</p>}
       <button className="listing-card-submit" type="submit" disabled={!ready || busy || retryPending}>
         {busy ? 'Processando pagamento…' : retryPending ? 'Confira a tentativa abaixo' : 'Pagar'}
       </button>
@@ -892,6 +892,7 @@ export function ProfessionalSubscriptionPaymentDialog({
               documentType={selectedDocumentType}
               documentNumber={documentNumber}
               allowDocumentTypeChange
+              showSecurityNote={false}
               onDocumentTypeChange={(value) => {
                 setSelectedDocumentType(value)
                 setCardFormReady(false)
