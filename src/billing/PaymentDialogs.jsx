@@ -834,7 +834,7 @@ export function ProfessionalSubscriptionPaymentDialog({
               ? 'O Mercado Pago está processando o cartão. A assinatura será atualizada assim que o pagamento for confirmado.'
               : pixPayment
                 ? 'Pague o Pix abaixo. A confirmação será consultada automaticamente.'
-                : 'Escolha uma forma de pagamento. Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.'}</p>
+                : 'Escolha uma forma de pagamento. Os dados do cartão são processados pelo Mercado Pago e não são armazenados pelo Mora Fácil.'}</p>
         </div>
 
         <div className={`listing-payment-amount${cardConfig ? ' is-card-checkout' : ''}`}>
