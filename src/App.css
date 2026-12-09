@@ -15441,7 +15441,32 @@ dl.my-area-profile-grid > div {
   box-sizing: border-box;
 }
 
-.featured-listing-status,
+.featured-listing-status {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 24px;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  margin: 4px 0;
+  padding: 4px 8px;
+  border: 1px solid #c9e8df;
+  border-radius: 999px;
+  background: #edf8f4;
+  color: #176f5d;
+  font-size: 0.68rem;
+  font-weight: 750;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.featured-listing-status svg {
+  flex: 0 0 auto;
+}
+
 .featured-checkout-success {
   display: flex;
   align-items: flex-start;
@@ -15452,7 +15477,12 @@ dl.my-area-profile-grid > div {
   line-height: 1.45;
 }
 
-.featured-listing-status.queued,
+.featured-listing-status.queued {
+  border-color: #f0dfb5;
+  background: #fff8e8;
+  color: #8a5a05;
+}
+
 .featured-checkout-success.queued {
   color: #8a5a05;
 }
@@ -15461,16 +15491,21 @@ dl.my-area-profile-grid > div {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 42px;
-  padding: 9px 13px;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 29px;
+  gap: 5px;
+  padding: 5px 9px;
   border: 1px solid #0f8a78;
-  border-radius: 9px;
+  border-radius: 999px;
   background: #e8f7f3;
   color: #086c5e;
   font: inherit;
+  font-size: 0.72rem;
   font-weight: 750;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .featured-listing-purchase:hover {
@@ -15479,16 +15514,16 @@ dl.my-area-profile-grid > div {
 
 .standard-listing-actions .featured-listing-purchase,
 .account-card-actions .featured-listing-purchase {
-  flex: 1 1 100%;
-  width: 100%;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
-  min-height: 42px;
+  min-height: 29px;
   box-sizing: border-box;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .account-card-actions .featured-listing-purchase {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
 }
 
 .featured-listing-purchase.is-current,

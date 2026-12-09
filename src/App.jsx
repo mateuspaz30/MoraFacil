@@ -5826,11 +5826,8 @@ function App() {
                         const canRenewIndividualListing = Boolean(item.individual_validity_started_at)
                           && ['published', 'expired', 'paused'].includes(statusKey)
                         const featuredExpiryLabel = item.destaque_expira_em && !Number.isNaN(new Date(item.destaque_expira_em).getTime())
-                          ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(item.destaque_expira_em))
+                          ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(new Date(item.destaque_expira_em))
                           : ''
-                        const featuredDaysRemaining = item.destaque_expira_em
-                          ? Math.max(0, Math.ceil((new Date(item.destaque_expira_em).getTime() - listingValidityNow) / 86400000))
-                          : null
                         return (
                           <article key={item.id} className="account-dashboard-card standard-listing-card">
                             <StandardListingGallery listing={item} purpose={purpose} />
@@ -5838,8 +5835,8 @@ function App() {
                               <h3>{item.title}</h3>
                               <p className="standard-listing-location"><MapPin size={16} strokeWidth={2.2} aria-hidden="true" />{item.location || getListingLocation(item)}</p>
                               <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
-                              {item.destaque_home && <p className="featured-listing-status"><Check size={16} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · ${featuredDaysRemaining} ${featuredDaysRemaining === 1 ? 'dia restante' : 'dias restantes'} (até ${featuredExpiryLabel})` : ''}</p>}
-                              {!item.destaque_home && item.destaque_fila_em && <p className="featured-listing-status queued"><Clock3 size={16} aria-hidden="true" />Destaque na fila; os 7 dias começam quando entrar na vitrine.</p>}
+                              {item.destaque_home && <span className="featured-listing-status" title="O destaque permanece ativo por até 7 dias."><Check size={13} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · até ${featuredExpiryLabel}` : ''}</span>}
+                              {!item.destaque_home && item.destaque_fila_em && <span className="featured-listing-status queued" title="Os 7 dias começam quando o anúncio entrar na vitrine."><Clock3 size={13} aria-hidden="true" />Destaque na fila</span>}
                               <div className="standard-listing-features" aria-label="Características do imóvel">
                                 {Number(item.bedrooms) > 0 && (
                                   <span aria-label={`${item.bedrooms} ${Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}`}>
@@ -5902,19 +5899,13 @@ function App() {
                               </div>
                             </div>
                             <div className="standard-listing-actions">
-                              {!isAdmin && (item.destaque_home || item.destaque_fila_em) ? (
-                                <button type="button" className="featured-listing-purchase is-current" disabled>
-                                  {item.destaque_home
-                                    ? <><Check size={16} aria-hidden="true" />Destaque ativo</>
-                                    : <><Clock3 size={16} aria-hidden="true" />Destaque na fila</>}
-                                </button>
-                              ) : !isAdmin && listingApproved ? (
+                              {!isAdmin && listingApproved && !item.destaque_home && !item.destaque_fila_em ? (
                                 <>
                                   {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
                                     <Star size={16} aria-hidden="true" />Usar destaque do plano
                                   </button>}
                                   <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
-                                    <Star size={16} aria-hidden="true" />Destacar este anúncio · R$ 19,90
+                                    <Star size={14} aria-hidden="true" />Destacar anúncio
                                   </button>
                                 </>
                               ) : null}
@@ -6177,11 +6168,8 @@ function App() {
                     ordemDestaque: item.ordem_destaque == null ? '' : String(item.ordem_destaque),
                   }
                   const featuredExpiryLabel = item.destaque_expira_em && !Number.isNaN(new Date(item.destaque_expira_em).getTime())
-                    ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(item.destaque_expira_em))
+                    ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(new Date(item.destaque_expira_em))
                     : ''
-                  const featuredDaysRemaining = item.destaque_expira_em
-                    ? Math.max(0, Math.ceil((new Date(item.destaque_expira_em).getTime() - listingValidityNow) / 86400000))
-                    : null
                   const updateFeaturedDraft = (updates) => {
                     setFeaturedDrafts((current) => ({
                       ...current,
@@ -6211,24 +6199,18 @@ function App() {
                         </div>
                         <p className="account-card-views"><span aria-hidden="true">◉</span> Visualizações <strong>{Number(item.visualizacoes) || 0}</strong></p>
                         <p className="account-card-whatsapp"><span className="whatsapp-icon-card compact" aria-hidden="true"><WhatsAppIcon size={20} /></span> Cliques WhatsApp <strong>{Number(item.whatsapp_clicks) || 0}</strong></p>
-                        {item.destaque_home && <p className="featured-listing-status"><Check size={16} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · ${featuredDaysRemaining} ${featuredDaysRemaining === 1 ? 'dia restante' : 'dias restantes'} (até ${featuredExpiryLabel})` : ''}</p>}
-                        {!item.destaque_home && item.destaque_fila_em && <p className="featured-listing-status queued"><Clock3 size={16} aria-hidden="true" />Destaque na fila; os 7 dias começam quando entrar na vitrine.</p>}
+                        {item.destaque_home && <span className="featured-listing-status" title="O destaque permanece ativo por até 7 dias."><Check size={13} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · até ${featuredExpiryLabel}` : ''}</span>}
+                        {!item.destaque_home && item.destaque_fila_em && <span className="featured-listing-status queued" title="Os 7 dias começam quando o anúncio entrar na vitrine."><Clock3 size={13} aria-hidden="true" />Destaque na fila</span>}
                         {statusKey === 'rejected' && <div className="account-rejection-reason"><strong>Motivo da reprovação</strong><p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p></div>}
                       </div>
                       <div className="account-card-actions">
-                        {!isAdmin && (item.destaque_home || item.destaque_fila_em) ? (
-                          <button type="button" className="featured-listing-purchase is-current" disabled>
-                            {item.destaque_home
-                              ? <><Check size={16} aria-hidden="true" />Destaque ativo</>
-                              : <><Clock3 size={16} aria-hidden="true" />Destaque na fila</>}
-                          </button>
-                        ) : !isAdmin && statusKey === 'published' ? (
+                        {!isAdmin && statusKey === 'published' && !item.destaque_home && !item.destaque_fila_em ? (
                           <>
                             {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
                               <Star size={16} aria-hidden="true" />Usar destaque do plano
                             </button>}
                             <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
-                              <Star size={16} aria-hidden="true" />Destacar este anúncio · R$ 19,90
+                              <Star size={14} aria-hidden="true" />Destacar anúncio
                             </button>
                           </>
                         ) : null}
