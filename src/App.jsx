@@ -482,7 +482,8 @@ function MapSearchFocus({ revision, listings, city, desktop }) {
   const map = useMap()
 
   useEffect(() => {
-    const focusZoom = desktop ? 16 : 13
+    const isIpuaCity = city.toLocaleLowerCase('pt-BR').replace(/-sp$/i, '') === 'ipuã'
+    const focusZoom = desktop && isIpuaCity ? 16 : 13
     const positions = listings.flatMap((listing) => {
       const coordinates = listing.coordinates
       if (!Array.isArray(coordinates) || coordinates[0] == null || coordinates[1] == null) return []
@@ -496,7 +497,7 @@ function MapSearchFocus({ revision, listings, city, desktop }) {
     })
 
     if (positions.length === 0) {
-      map.flyTo(cityCoordinates[city] || mapCenter, desktop ? 16 : 12, { animate: true, duration: 0.8 })
+      map.flyTo(cityCoordinates[city] || mapCenter, desktop && isIpuaCity ? 16 : 12, { animate: true, duration: 0.8 })
       return
     }
 
@@ -6588,7 +6589,7 @@ function App() {
             <button type="button" className="map-expand-button" aria-label="Expandir mapa" title="Expandir mapa" onClick={() => setMapFullscreenOpen(true)}>⛶</button>
           )}
         </div>
-        <MapContainer center={mapCenter} zoom={desktopMapView ? 16 : 14} maxZoom={18} className="map-box map-box-main" scrollWheelZoom touchZoom dragging>
+        <MapContainer center={mapCenter} zoom={desktopMapView && selectedCityKey === 'ipuã' ? 16 : 14} maxZoom={18} className="map-box map-box-main" scrollWheelZoom touchZoom dragging>
           <MapResizeObserver fullscreen={mapFullscreenOpen} />
           <MapSearchFocus revision={mapSearchRevision} listings={filteredListings} city={selectedCity} desktop={desktopMapView} />
           <MapLayerSelector />
