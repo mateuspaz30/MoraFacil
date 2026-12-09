@@ -478,10 +478,11 @@ function MapResizeObserver({ fullscreen }) {
   return null
 }
 
-function MapSearchFocus({ revision, listings, city }) {
+function MapSearchFocus({ revision, listings, city, desktop }) {
   const map = useMap()
 
   useEffect(() => {
+    const focusZoom = desktop ? 12 : 13
     const positions = listings.flatMap((listing) => {
       const coordinates = listing.coordinates
       if (!Array.isArray(coordinates) || coordinates[0] == null || coordinates[1] == null) return []
@@ -500,18 +501,18 @@ function MapSearchFocus({ revision, listings, city }) {
     }
 
     if (positions.length === 1) {
-      map.flyTo(positions[0], 13, { animate: true, duration: 0.8 })
+      map.flyTo(positions[0], focusZoom, { animate: true, duration: 0.8 })
       return
     }
 
     const bounds = L.latLngBounds(positions)
     if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
-      map.flyTo(positions[0], 13, { animate: true, duration: 0.8 })
+      map.flyTo(positions[0], focusZoom, { animate: true, duration: 0.8 })
       return
     }
 
-    map.flyToBounds(bounds, { padding: [48, 48], maxZoom: 13, duration: 0.8 })
-  }, [revision, listings, city, map])
+    map.flyToBounds(bounds, { padding: [48, 48], maxZoom: focusZoom, duration: 0.8 })
+  }, [revision, listings, city, desktop, map])
 
   return null
 }
@@ -750,6 +751,7 @@ const sortListingsByOrder = (items, order) => [...items].sort((first, second) =>
 })
 
 function App() {
+  const [desktopMapView, setDesktopMapView] = useState(() => window.matchMedia('(min-width: 761px)').matches)
   const [selectedListing, setSelectedListing] = useState(null)
   const [directRouteListing, setDirectRouteListing] = useState({ key: '', status: 'idle', listing: null, error: '' })
   const [selectedMapListing, setSelectedMapListing] = useState(null)
@@ -940,6 +942,13 @@ function App() {
   const [statusSavingId, setStatusSavingId] = useState(null)
   const [featuredDrafts, setFeaturedDrafts] = useState({})
   const [featuredSavingId, setFeaturedSavingId] = useState(null)
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 761px)')
+    const updateMapViewport = () => setDesktopMapView(mediaQuery.matches)
+    mediaQuery.addEventListener('change', updateMapViewport)
+    return () => mediaQuery.removeEventListener('change', updateMapViewport)
+  }, [])
 
   function discardCompanyPublicImageCrop() {
     setCompanyPublicImageCrop(null)
@@ -6579,9 +6588,9 @@ function App() {
             <button type="button" className="map-expand-button" aria-label="Expandir mapa" title="Expandir mapa" onClick={() => setMapFullscreenOpen(true)}>⛶</button>
           )}
         </div>
-        <MapContainer center={mapCenter} zoom={14} maxZoom={18} className="map-box map-box-main" scrollWheelZoom touchZoom dragging>
+        <MapContainer center={mapCenter} zoom={desktopMapView ? 12 : 14} maxZoom={18} className="map-box map-box-main" scrollWheelZoom touchZoom dragging>
           <MapResizeObserver fullscreen={mapFullscreenOpen} />
-          <MapSearchFocus revision={mapSearchRevision} listings={filteredListings} city={selectedCity} />
+          <MapSearchFocus revision={mapSearchRevision} listings={filteredListings} city={selectedCity} desktop={desktopMapView} />
           <MapLayerSelector />
           <MapListingOverlay
             listing={selectedMapListing}
