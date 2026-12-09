@@ -6,10 +6,12 @@ import {
   Crown,
   Gem,
   Headset,
+  ShieldCheck,
   Star,
   UserRound,
+  X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(new Date(value))
@@ -89,7 +91,9 @@ export default function ProfessionalSubscriptionPanel({
   const [selectedBillingPeriod, setSelectedBillingPeriod] = useState(null)
   const [pendingActionError, setPendingActionError] = useState('')
   const [replacingPendingPix, setReplacingPendingPix] = useState(false)
+  const [pendingReplacementTarget, setPendingReplacementTarget] = useState(null)
   const [pendingPixNow, setPendingPixNow] = useState(Date.now)
+  const closePendingDialogRef = useRef(null)
   const billingPeriod = selectedBillingPeriod || subscription?.pending_billing_period || subscription?.billing_period || 'monthly'
   const pendingPixExpiresAt = Date.parse(pendingCheckout?.expiresAt || '')
   const hasPendingPix = pendingCheckout?.paymentMethod === 'pix'
@@ -107,6 +111,29 @@ export default function ProfessionalSubscriptionPanel({
     const intervalId = window.setInterval(() => setPendingPixNow(Date.now()), 1000)
     return () => window.clearInterval(intervalId)
   }, [hasPendingPix, pendingPixExpiresAt])
+
+  useEffect(() => {
+    if (!pendingReplacementTarget) return undefined
+    closePendingDialogRef.current?.focus()
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !replacingPendingPix) setPendingReplacementTarget(null)
+      if (event.key !== 'Tab') return
+      const dialog = closePendingDialogRef.current?.closest('[role="dialog"]')
+      const focusableElements = dialog?.querySelectorAll('button:not(:disabled)')
+      if (!focusableElements?.length) return
+      const firstElement = focusableElements[0]
+      const lastElement = focusableElements[focusableElements.length - 1]
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault()
+        lastElement.focus()
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault()
+        firstElement.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [pendingReplacementTarget, replacingPendingPix])
 
   const activePlan = plans.find((plan) => plan.id === subscription?.plan_id)
   const pendingPlan = plans.find((plan) => plan.id === subscription?.pending_plan_id)
@@ -128,41 +155,53 @@ export default function ProfessionalSubscriptionPanel({
   const pendingPeriodLabel = billingPeriods.find((period) => period.id === pendingCheckout?.billingPeriod)?.label || 'Mensal'
 
   const selectBillingPeriod = (period) => {
-    if (pendingPixIsOpen && period.id !== pendingCheckout.billingPeriod) {
-      const confirmed = window.confirm(
-        `Você tem um pagamento Pix pendente em ${pendingPlanName || 'outro plano'} (${pendingPeriodLabel}). Deseja mudar a opção exibida? O Pix atual continuará ativo; para iniciar outro checkout, será necessário confirmar o cancelamento dele.`,
-      )
-      if (!confirmed) return
-    }
     setPendingActionError('')
     setSelectedBillingPeriod(period.id)
   }
 
-  const startPlanCheckout = async (plan, period, isPendingExact) => {
+  const startPlanCheckout = (plan, period, isPendingExact) => {
     setPendingActionError('')
     if (pendingPixIsOpen && !isPendingExact) {
-      const confirmed = window.confirm(
-        `Você tem um pagamento Pix pendente em ${pendingPlanName || 'outro plano'} (${pendingPeriodLabel}). Para iniciar ${plan.name} (${period.label.toLocaleLowerCase('pt-BR')}), o Pix atual será cancelado. Se ele já tiver sido pago, a confirmação prevalecerá. Deseja continuar?`,
-      )
-      if (!confirmed) return
-      setReplacingPendingPix(true)
-      try {
-        const result = await onReplacePendingPix(pendingCheckout)
-        if (result?.status === 'paid') {
-          setPendingActionError('O Pix pendente já foi pago. A assinatura foi atualizada; não foi iniciado outro checkout.')
-          return
-        }
-        if (!['replaced', 'expired'].includes(result?.status)) {
-          throw new Error('O Pix anterior não foi cancelado. O novo checkout não foi iniciado.')
-        }
-      } catch (error) {
-        setPendingActionError(error.message)
-        return
-      } finally {
-        setReplacingPendingPix(false)
-      }
+      setPendingReplacementTarget({ plan, period })
+      return
     }
     onStartCheckout(plan, period.id)
+  }
+
+  const resumePendingPix = () => {
+    const plan = plans.find((item) => item.id === pendingCheckout?.planId)
+    const period = billingPeriods.find((item) => item.id === pendingCheckout?.billingPeriod)
+    if (!plan || !period) {
+      setPendingActionError('Não foi possível localizar o plano e o ciclo do Pix pendente.')
+      setPendingReplacementTarget(null)
+      return
+    }
+    setPendingReplacementTarget(null)
+    onStartCheckout(plan, period.id)
+  }
+
+  const confirmPendingPixReplacement = async () => {
+    if (!pendingReplacementTarget || replacingPendingPix) return
+    setReplacingPendingPix(true)
+    setPendingActionError('')
+    try {
+      const result = await onReplacePendingPix(pendingCheckout)
+      if (result?.status === 'paid') {
+        setPendingReplacementTarget(null)
+        setPendingActionError('O Pix pendente já foi pago. A assinatura foi atualizada; nenhum novo checkout foi iniciado.')
+        return
+      }
+      if (!['replaced', 'expired'].includes(result?.status)) {
+        throw new Error('O Pix anterior não foi cancelado. O novo checkout não foi iniciado.')
+      }
+      const { plan, period } = pendingReplacementTarget
+      setPendingReplacementTarget(null)
+      onStartCheckout(plan, period.id)
+    } catch (error) {
+      setPendingActionError(error.message)
+    } finally {
+      setReplacingPendingPix(false)
+    }
   }
 
   const renderUsage = (label, count, limit, percent, Icon) => (
@@ -217,7 +256,7 @@ export default function ProfessionalSubscriptionPanel({
               {renderUsage('Destaques utilizados', featuredCount, displayPlan?.featured_listing_limit, featuredPercent, Star)}
             </section>
 
-            {pendingActionError && <p className="my-area-feedback error" role="alert">{pendingActionError}</p>}
+            {pendingActionError && !pendingReplacementTarget && <p className="my-area-feedback error" role="alert">{pendingActionError}</p>}
             {pendingPlan && subscription?.pending_plan_id
               && (pendingCheckout?.paymentMethod !== 'pix' || pendingPixIsOpen) && (
               <p className="professional-subscription-pending">
@@ -403,6 +442,80 @@ export default function ProfessionalSubscriptionPanel({
               <small>Canal de suporte ainda não configurado.</small>
             </section>
           </aside>
+          {pendingReplacementTarget && (
+            <div
+              className="professional-subscription-pix-dialog-backdrop"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !replacingPendingPix) setPendingReplacementTarget(null)
+              }}
+            >
+              <section
+                className="professional-subscription-pix-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="professional-subscription-pix-dialog-title"
+                aria-describedby="professional-subscription-pix-dialog-description"
+              >
+                <header className="professional-subscription-pix-dialog-header">
+                  <span className="professional-subscription-pix-dialog-icon" aria-hidden="true">
+                    <Clock3 size={25} />
+                  </span>
+                  <button
+                    ref={closePendingDialogRef}
+                    type="button"
+                    className="professional-subscription-pix-dialog-close"
+                    aria-label="Fechar diálogo"
+                    disabled={replacingPendingPix}
+                    onClick={() => setPendingReplacementTarget(null)}
+                  >
+                    <X size={20} />
+                  </button>
+                </header>
+                <h3 id="professional-subscription-pix-dialog-title">Você já tem um Pix em andamento</h3>
+                <p id="professional-subscription-pix-dialog-description">
+                  O pagamento de <strong>{pendingPlanName || 'seu plano atual'} · {pendingPeriodLabel.toLocaleLowerCase('pt-BR')}</strong> ainda está pendente.
+                  Você pode retomar esse Pix ou cancelá-lo com segurança para seguir com a nova opção.
+                </p>
+                <div className="professional-subscription-pix-dialog-summary">
+                  <div>
+                    <span>Nova opção</span>
+                    <strong>{pendingReplacementTarget.plan.name}</strong>
+                  </div>
+                  <div>
+                    <span>Ciclo</span>
+                    <strong>{pendingReplacementTarget.period.label}</strong>
+                  </div>
+                  <div>
+                    <span>Valor</span>
+                    <strong>{formatPrice(getPeriodPrice(pendingReplacementTarget.plan, pendingReplacementTarget.period.id))}</strong>
+                  </div>
+                </div>
+                <p className="professional-subscription-pix-dialog-note">
+                  <ShieldCheck size={17} aria-hidden="true" />
+                  Antes de substituir, vamos confirmar o status com o Mercado Pago. Se o Pix já tiver sido pago, a confirmação será mantida e outro checkout não será iniciado.
+                </p>
+                {pendingActionError && <p className="professional-subscription-pix-dialog-error" role="alert">{pendingActionError}</p>}
+                <div className="professional-subscription-pix-dialog-actions">
+                  <button
+                    type="button"
+                    className="professional-subscription-pix-dialog-secondary"
+                    disabled={replacingPendingPix}
+                    onClick={resumePendingPix}
+                  >
+                    Retomar Pix atual
+                  </button>
+                  <button
+                    type="button"
+                    className="professional-subscription-pix-dialog-primary"
+                    disabled={replacingPendingPix}
+                    onClick={confirmPendingPixReplacement}
+                  >
+                    {replacingPendingPix ? 'Verificando Pix…' : 'Substituir e continuar'}
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
         </div>
       )}
     </section>

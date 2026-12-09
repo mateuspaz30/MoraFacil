@@ -11551,6 +11551,168 @@ dl.my-area-profile-grid > div {
   transition: width 300ms linear;
 }
 
+.professional-subscription-pix-dialog-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 20px;
+  background: rgb(12 34 58 / 54%);
+  backdrop-filter: blur(3px);
+}
+
+.professional-subscription-pix-dialog {
+  width: min(100%, 520px);
+  border: 1px solid #dce8e7;
+  border-radius: 20px;
+  padding: 25px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(9 35 59 / 24%);
+  animation: professional-subscription-dialog-enter 180ms ease-out;
+}
+
+@keyframes professional-subscription-dialog-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.professional-subscription-pix-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 17px;
+}
+
+.professional-subscription-pix-dialog-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 15px;
+  color: #0f8a78;
+  background: #e8f7f3;
+}
+
+.professional-subscription-pix-dialog-close {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  color: #617185;
+  background: #f3f6f8;
+  cursor: pointer;
+}
+
+.professional-subscription-pix-dialog h3 {
+  margin: 0;
+  color: #102b50;
+  font-size: 1.28rem;
+  font-weight: 800;
+}
+
+.professional-subscription-pix-dialog > p {
+  margin: 10px 0 0;
+  color: #53677b;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.professional-subscription-pix-dialog > p strong {
+  color: #173a5d;
+}
+
+.professional-subscription-pix-dialog-summary {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.8fr;
+  gap: 12px;
+  margin-top: 20px;
+  border: 1px solid #e1e9ed;
+  border-radius: 13px;
+  padding: 14px;
+  background: #f7fafb;
+}
+
+.professional-subscription-pix-dialog-summary div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.professional-subscription-pix-dialog-summary span {
+  color: #71849a;
+  font-size: 0.7rem;
+}
+
+.professional-subscription-pix-dialog-summary strong {
+  overflow-wrap: anywhere;
+  color: #173a5d;
+  font-size: 0.82rem;
+}
+
+.professional-subscription-pix-dialog > p.professional-subscription-pix-dialog-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 11px;
+  padding: 11px 12px;
+  color: #3e665e;
+  background: #eff8f5;
+  font-size: 0.78rem;
+}
+
+.professional-subscription-pix-dialog-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #0f8a78;
+}
+
+.professional-subscription-pix-dialog-error {
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: #a33131 !important;
+  background: #fff1f0;
+  font-size: 0.8rem !important;
+}
+
+.professional-subscription-pix-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 21px;
+}
+
+.professional-subscription-pix-dialog-actions button {
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.professional-subscription-pix-dialog-actions button:disabled,
+.professional-subscription-pix-dialog-close:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.professional-subscription-pix-dialog-secondary {
+  border-color: #cddbdc !important;
+  color: #275b54;
+  background: #fff;
+}
+
+.professional-subscription-pix-dialog-primary {
+  color: #fff;
+  background: #0f8a78;
+}
+
 .listing-payment-period-equivalent {
   display: block;
   margin-top: 5px;
@@ -11769,6 +11931,11 @@ dl.my-area-profile-grid > div {
 }
 
 @media (max-width: 560px) {
+  .professional-subscription-pix-dialog-backdrop { padding: 12px; }
+  .professional-subscription-pix-dialog { border-radius: 16px; padding: 20px 16px; }
+  .professional-subscription-pix-dialog-summary { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .professional-subscription-pix-dialog-actions { flex-direction: column-reverse; }
+  .professional-subscription-pix-dialog-actions button { width: 100%; }
   .professional-subscription-period-selector button {
     min-height: 48px;
     flex-direction: column;
