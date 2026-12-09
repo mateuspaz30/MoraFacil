@@ -418,14 +418,14 @@ export default function ProfessionalSubscriptionPanel({
             </section>
 
             <section className="professional-subscription-sidebar-card">
-              <h3><Crown size={24} aria-hidden="true" />Benefícios da assinatura</h3>
+              <h3><Crown size={24} aria-hidden="true" />Dicas para aproveitar seu plano</h3>
               <ul className="professional-subscription-sidebar-benefits">
                 {[
-                  displayPlan?.verified_badge ? 'Seu perfil com selo verificado' : 'Selo verificado não incluído neste plano',
-                  'Mais visibilidade nos resultados',
-                  'Suporte prioritário',
-                  'Ferramentas exclusivas',
-                  'Mais oportunidades de negócio',
+                  'A validade do ciclo começa após a confirmação do pagamento pelo Mercado Pago.',
+                  'Confira a próxima renovação e planeje a continuidade do seu plano.',
+                  'Use fotos nítidas e informações completas para apresentar melhor cada imóvel.',
+                  'Responda rapidamente aos interessados para não perder oportunidades.',
+                  `Organize seus anúncios e destaques dentro dos limites do plano${displayPlan ? ` (${displayPlan.active_listing_limit} anúncios e ${displayPlan.featured_listing_limit} destaques)` : ''}.`,
                 ].map((benefit) => (
                   <li key={benefit}><Check size={18} aria-hidden="true" /><span>{benefit}</span></li>
                 ))}
