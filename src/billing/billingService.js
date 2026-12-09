@@ -94,6 +94,14 @@ export async function expireProfessionalSubscriptionPix(client, transactionId, p
   })
 }
 
+export async function replaceProfessionalSubscriptionPix(client, transactionId, planId, billingPeriod) {
+  return startProfessionalSubscriptionCheckout(client, planId, undefined, undefined, {
+    action: 'replace_pix',
+    billingPeriod,
+    transactionId,
+  })
+}
+
 export async function requestIndividualListingReactivation(client, listingId) {
   return unwrap(await client.rpc('request_individual_listing_reactivation', {
     target_listing_id: listingId,

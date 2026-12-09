@@ -131,8 +131,9 @@ Deno.serve(async (request) => {
   if (!['monthly', 'quarterly', 'annual'].includes(billingPeriod)) {
     return respond({ error: 'Periodicidade de cobrança inválida.' }, 400)
   }
-  if ((action === 'expire_pix' && (paymentMethod || !isValidUuid(targetTransactionId)))
-    || (action && action !== 'expire_pix'
+  const isPixManagementAction = ['expire_pix', 'replace_pix'].includes(action)
+  if ((isPixManagementAction && (paymentMethod || !isValidUuid(targetTransactionId)))
+    || (action && !isPixManagementAction
       && (paymentMethod !== 'credit_card' || !['card_config', 'card_payment'].includes(action)))
     || (paymentMethod === 'pix' && (!isValidUuid(body.attemptKey) || action))
     || (paymentMethod === 'credit_card' && !['card_config', 'card_payment'].includes(action))) {
@@ -150,7 +151,7 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   })
 
-  if (action === 'expire_pix') {
+  if (isPixManagementAction) {
     const [{ data: transaction, error: transactionError }, { data: subscription, error: subscriptionError }] = await Promise.all([
       serviceClient
         .from('billing_transactions')
@@ -186,6 +187,9 @@ Deno.serve(async (request) => {
       || (subscription?.pending_billing_period || 'monthly') !== billingPeriod
       || (metadata.billing_period || 'monthly') !== billingPeriod) {
       return respond({ error: 'O checkout não está mais pendente para esta assinatura.' }, 409)
+    }
+    if (action === 'replace_pix' && transaction.payment_method !== 'pix') {
+      return respond({ error: 'A cobrança pendente não é um Pix que possa ser substituído.' }, 409)
     }
 
     const hasExternalCheckout = [
@@ -234,7 +238,9 @@ Deno.serve(async (request) => {
     if (!/^\d+$/.test(paymentId) || !Number.isFinite(pixExpiresAt)) {
       return respond({ error: 'O Pix não contém os dados necessários para verificar sua expiração.' }, 409)
     }
-    if (pixExpiresAt > Date.now()) return respond({ status: 'pending', transaction_id: transaction.id })
+    if (action === 'expire_pix' && pixExpiresAt > Date.now()) {
+      return respond({ status: 'pending', transaction_id: transaction.id })
+    }
 
     let paymentResponse: Response
     try {
@@ -317,6 +323,46 @@ Deno.serve(async (request) => {
       return respond({ error: 'O Pix ainda está sendo processado pelo Mercado Pago.' }, 409)
     }
 
+    if (action === 'replace_pix') {
+      const replacementTime = new Date().toISOString()
+      const { data: updatedTransaction, error: updateError } = await serviceClient
+        .from('billing_transactions')
+        .update({
+          metadata: {
+            ...metadata,
+            pix_expires_at: replacementTime,
+            pix_replaced_at: replacementTime,
+            pix_status: 'replaced',
+          },
+          updated_at: replacementTime,
+        })
+        .eq('id', transaction.id)
+        .eq('user_id', userData.user.id)
+        .in('status', ['pendente_pagamento', 'aguardando_confirmacao'])
+        .select('id')
+        .maybeSingle()
+      if (updateError) {
+        console.error('Falha ao preparar o Pix cancelado para substituição:', updateError)
+        return respond({ error: 'O Pix foi cancelado, mas não foi possível liberar a nova opção.' }, 500)
+      }
+      if (!updatedTransaction) {
+        const { data: latestTransaction, error: latestTransactionError } = await serviceClient
+          .from('billing_transactions')
+          .select('status')
+          .eq('id', transaction.id)
+          .eq('user_id', userData.user.id)
+          .maybeSingle()
+        if (latestTransactionError) {
+          console.error('Falha ao confirmar o estado do Pix após o cancelamento:', latestTransactionError)
+          return respond({ error: 'Não foi possível confirmar o estado do Pix cancelado.' }, 500)
+        }
+        if (latestTransaction?.status === 'pago') {
+          return respond({ status: 'paid', transaction_id: transaction.id })
+        }
+        return respond({ error: 'O Pix mudou de estado durante a substituição. Atualize a página e tente novamente.' }, 409)
+      }
+    }
+
     const { data: expiryStatus, error: expiryError } = await serviceClient.rpc(
       'expire_professional_subscription_pix',
       { target_transaction_id: transaction.id },
@@ -328,6 +374,9 @@ Deno.serve(async (request) => {
     if (!['expired', 'paid', 'pending'].includes(expiryStatus)) {
       console.error('O banco retornou um estado de expiração desconhecido para o Pix da assinatura.')
       return respond({ error: 'Não foi possível confirmar o estado do Pix expirado.' }, 500)
+    }
+    if (action === 'replace_pix' && expiryStatus === 'expired') {
+      return respond({ status: 'replaced', transaction_id: transaction.id })
     }
     return respond({ status: expiryStatus, transaction_id: transaction.id })
   }

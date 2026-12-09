@@ -9,7 +9,7 @@ import {
   Star,
   UserRound,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(new Date(value))
@@ -75,6 +75,7 @@ const statusTone = (subscription) => {
 
 export default function ProfessionalSubscriptionPanel({
   subscription,
+  pendingCheckout,
   plans,
   listings,
   loading,
@@ -83,9 +84,30 @@ export default function ProfessionalSubscriptionPanel({
   savingPlanId,
   now,
   onStartCheckout,
+  onReplacePendingPix,
 }) {
   const [selectedBillingPeriod, setSelectedBillingPeriod] = useState(null)
+  const [pendingActionError, setPendingActionError] = useState('')
+  const [replacingPendingPix, setReplacingPendingPix] = useState(false)
+  const [pendingPixNow, setPendingPixNow] = useState(Date.now)
   const billingPeriod = selectedBillingPeriod || subscription?.pending_billing_period || subscription?.billing_period || 'monthly'
+  const pendingPixExpiresAt = Date.parse(pendingCheckout?.expiresAt || '')
+  const hasPendingPix = pendingCheckout?.paymentMethod === 'pix'
+  const pendingPixIsOpen = hasPendingPix
+    && (!Number.isFinite(pendingPixExpiresAt) || pendingPixExpiresAt > pendingPixNow)
+  const pendingPixSecondsRemaining = Number.isFinite(pendingPixExpiresAt)
+    ? Math.max(0, Math.ceil((pendingPixExpiresAt - pendingPixNow) / 1000))
+    : null
+  const pendingPixProgress = pendingPixSecondsRemaining == null
+    ? 0
+    : Math.min(100, Math.round(((300 - pendingPixSecondsRemaining) / 300) * 100))
+
+  useEffect(() => {
+    if (!hasPendingPix || !Number.isFinite(pendingPixExpiresAt)) return undefined
+    const intervalId = window.setInterval(() => setPendingPixNow(Date.now()), 1000)
+    return () => window.clearInterval(intervalId)
+  }, [hasPendingPix, pendingPixExpiresAt])
+
   const activePlan = plans.find((plan) => plan.id === subscription?.plan_id)
   const pendingPlan = plans.find((plan) => plan.id === subscription?.pending_plan_id)
   const displayPlan = activePlan || pendingPlan
@@ -102,6 +124,46 @@ export default function ProfessionalSubscriptionPanel({
   const statusClass = statusTone(subscription)
   const selectedPeriod = billingPeriods.find((period) => period.id === billingPeriod) || billingPeriods[0]
   const formatMonthlyEquivalent = (totalCents, months) => formatPrice(Math.round(totalCents / months))
+  const pendingPlanName = plans.find((plan) => plan.id === pendingCheckout?.planId)?.name
+  const pendingPeriodLabel = billingPeriods.find((period) => period.id === pendingCheckout?.billingPeriod)?.label || 'Mensal'
+
+  const selectBillingPeriod = (period) => {
+    if (pendingPixIsOpen && period.id !== pendingCheckout.billingPeriod) {
+      const confirmed = window.confirm(
+        `Você tem um pagamento Pix pendente em ${pendingPlanName || 'outro plano'} (${pendingPeriodLabel}). Deseja mudar a opção exibida? O Pix atual continuará ativo; para iniciar outro checkout, será necessário confirmar o cancelamento dele.`,
+      )
+      if (!confirmed) return
+    }
+    setPendingActionError('')
+    setSelectedBillingPeriod(period.id)
+  }
+
+  const startPlanCheckout = async (plan, period, isPendingExact) => {
+    setPendingActionError('')
+    if (pendingPixIsOpen && !isPendingExact) {
+      const confirmed = window.confirm(
+        `Você tem um pagamento Pix pendente em ${pendingPlanName || 'outro plano'} (${pendingPeriodLabel}). Para iniciar ${plan.name} (${period.label.toLocaleLowerCase('pt-BR')}), o Pix atual será cancelado. Se ele já tiver sido pago, a confirmação prevalecerá. Deseja continuar?`,
+      )
+      if (!confirmed) return
+      setReplacingPendingPix(true)
+      try {
+        const result = await onReplacePendingPix(pendingCheckout)
+        if (result?.status === 'paid') {
+          setPendingActionError('O Pix pendente já foi pago. A assinatura foi atualizada; não foi iniciado outro checkout.')
+          return
+        }
+        if (!['replaced', 'expired'].includes(result?.status)) {
+          throw new Error('O Pix anterior não foi cancelado. O novo checkout não foi iniciado.')
+        }
+      } catch (error) {
+        setPendingActionError(error.message)
+        return
+      } finally {
+        setReplacingPendingPix(false)
+      }
+    }
+    onStartCheckout(plan, period.id)
+  }
 
   const renderUsage = (label, count, limit, percent, Icon) => (
     <div className="professional-subscription-usage-item">
@@ -155,10 +217,15 @@ export default function ProfessionalSubscriptionPanel({
               {renderUsage('Destaques utilizados', featuredCount, displayPlan?.featured_listing_limit, featuredPercent, Star)}
             </section>
 
-            {pendingPlan && subscription?.pending_plan_id && (
+            {pendingActionError && <p className="my-area-feedback error" role="alert">{pendingActionError}</p>}
+            {pendingPlan && subscription?.pending_plan_id
+              && (pendingCheckout?.paymentMethod !== 'pix' || pendingPixIsOpen) && (
               <p className="professional-subscription-pending">
                 <Clock3 size={17} aria-hidden="true" />
-                {pendingPlan.name} está aguardando confirmação de pagamento. Os recursos do plano serão atualizados após a confirmação do Mercado Pago.
+                {pendingPlan.name} ({pendingPeriodLabel.toLocaleLowerCase('pt-BR')}) está aguardando confirmação de pagamento.
+                {pendingPixIsOpen
+                  ? ' Retome este Pix ou escolha outra opção para substituí-lo.'
+                  : ' Os recursos do plano serão atualizados após a confirmação do Mercado Pago.'}
               </p>
             )}
 
@@ -199,7 +266,8 @@ export default function ProfessionalSubscriptionPanel({
                     type="button"
                     className={billingPeriod === period.id ? 'active' : ''}
                     aria-pressed={billingPeriod === period.id}
-                    onClick={() => setSelectedBillingPeriod(period.id)}
+                    disabled={replacingPendingPix}
+                    onClick={() => selectBillingPeriod(period)}
                   >
                     <span className="professional-subscription-period-label">{period.label}</span>
                     {period.discount > 0 && (
@@ -212,16 +280,18 @@ export default function ProfessionalSubscriptionPanel({
               </div>
               <div className="professional-subscription-plan-list">
                 {paidPlans.length ? paidPlans.map((plan, index) => {
-                  const isPending = subscription?.pending_plan_id === plan.id
-                  const isCurrent = subscription?.plan_id === plan.id
-                  const planBillingPeriod = isPending
-                    ? subscription?.pending_billing_period || 'monthly'
-                    : billingPeriod
+                  const planBillingPeriod = billingPeriod
                   const period = billingPeriods.find((item) => item.id === planBillingPeriod) || selectedPeriod
+                  const isPendingExact = subscription?.pending_plan_id === plan.id
+                    && (subscription?.pending_billing_period || 'monthly') === period.id
+                  const isPendingPixExact = pendingPixIsOpen
+                    && pendingCheckout?.planId === plan.id
+                    && pendingCheckout?.billingPeriod === period.id
+                  const isCurrent = subscription?.plan_id === plan.id
                   const planPriceCents = getPeriodPrice(plan, period.id)
                   const isActiveCurrentPlan = isCurrent && statusClass === 'active' && (subscription?.billing_period || 'monthly') === period.id
                   const canCheckout = Number.isSafeInteger(planPriceCents) && planPriceCents > 0
-                  const actionLabel = isPending
+                  const actionLabel = isPendingExact
                     ? `Retomar pagamento · ${period.label.toLocaleLowerCase('pt-BR')}`
                     : !subscription || ['inactive', 'cancelled', 'past_due', 'suspended'].includes(subscription.status)
                       ? isCurrent ? 'Renovar plano' : 'Assinar plano'
@@ -249,6 +319,26 @@ export default function ProfessionalSubscriptionPanel({
                             </small>
                           )}
                           <span className="professional-subscription-validity">Validade de {period.days} dias</span>
+                          {isPendingPixExact && pendingPixSecondsRemaining != null && (
+                            <div className="professional-subscription-pix-countdown">
+                              <div className="professional-subscription-pix-countdown-label">
+                                <span>Pix expira em</span>
+                                <strong>
+                                  {`${String(Math.floor(pendingPixSecondsRemaining / 60)).padStart(2, '0')}:${String(pendingPixSecondsRemaining % 60).padStart(2, '0')}`}
+                                </strong>
+                              </div>
+                              <div
+                                className="professional-subscription-pix-countdown-track"
+                                role="progressbar"
+                                aria-label="Tempo transcorrido do prazo do Pix"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={pendingPixProgress}
+                              >
+                                <span style={{ width: `${pendingPixProgress}%` }} />
+                              </div>
+                            </div>
+                          )}
                         </div>
                         <ul>
                           {getPlanBenefits(plan).map((benefit) => (
@@ -258,10 +348,12 @@ export default function ProfessionalSubscriptionPanel({
                       </div>
                       <button
                         type="button"
-                        disabled={!canCheckout || isActiveCurrentPlan || savingPlanId === plan.id}
-                        onClick={() => onStartCheckout(plan, period.id)}
+                        disabled={!canCheckout || (isActiveCurrentPlan && !isPendingExact) || savingPlanId === plan.id || replacingPendingPix}
+                        onClick={() => startPlanCheckout(plan, period, isPendingExact)}
                       >
-                        {savingPlanId === plan.id ? 'Preparando pagamento…' : canCheckout ? actionLabel : 'Preço a definir'}
+                        {replacingPendingPix ? 'Substituindo Pix pendente…' : savingPlanId === plan.id ? 'Preparando pagamento…' : canCheckout
+                          ? isPendingPixExact ? 'Retomar pagamento · Pix' : actionLabel
+                          : 'Preço a definir'}
                       </button>
                     </article>
                   )

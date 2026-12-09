@@ -10,7 +10,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, requestIndividualListingReactivation, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
+import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
 import { IndividualListingPaymentDialog, ProfessionalSubscriptionPaymentDialog } from './billing/PaymentDialogs.jsx'
 import { hasValidCnpj, hasValidCpf, onlyDigits } from './billing/paymentValidation.js'
 import AdminPanel from './AdminPanel.jsx'
@@ -782,6 +782,7 @@ function App() {
   const [adminBillingMessage, setAdminBillingMessage] = useState('')
   const [adminBillingSavingId, setAdminBillingSavingId] = useState(null)
   const [professionalSubscription, setProfessionalSubscription] = useState(null)
+  const [professionalPendingCheckout, setProfessionalPendingCheckout] = useState(null)
   const [professionalPaymentPlan, setProfessionalPaymentPlan] = useState(null)
   const [professionalPaymentPeriod, setProfessionalPaymentPeriod] = useState('monthly')
   const [professionalPlans, setProfessionalPlans] = useState([])
@@ -1477,6 +1478,7 @@ function App() {
       setProfessionalBillingError('')
       try {
         let { subscription, plans } = await loadProfessionalBillingData(supabase, authUser.id, profileType)
+        let pendingCheckoutDetails = null
         if (subscription?.pending_plan_id) {
           const pendingPeriod = subscription.pending_billing_period || 'monthly'
           const { data: pendingTransaction, error: pendingTransactionError } = await supabase
@@ -1508,6 +1510,17 @@ function App() {
           const checkoutExpiresAt = pendingTransaction?.payment_method === 'pix'
             ? pixExpiresAt
             : abandonedCheckoutExpiresAt
+          if (pendingTransaction) {
+            pendingCheckoutDetails = {
+              transactionId: pendingTransaction.id,
+              planId: subscription.pending_plan_id,
+              billingPeriod: pendingPeriod,
+              paymentMethod: pendingTransaction.payment_method,
+              expiresAt: Number.isFinite(checkoutExpiresAt)
+                ? new Date(checkoutExpiresAt).toISOString()
+                : null,
+            }
+          }
           if (pendingTransaction && Number.isFinite(checkoutExpiresAt)) {
             if (checkoutExpiresAt <= Date.now()) {
               const refreshedBilling = await reconcileExpiredCheckout(
@@ -1518,6 +1531,7 @@ function App() {
               if (refreshedBilling) {
                 subscription = refreshedBilling.subscription
                 plans = refreshedBilling.plans
+                pendingCheckoutDetails = null
               }
             } else {
               expiryTimeoutId = window.setTimeout(async () => {
@@ -1529,6 +1543,7 @@ function App() {
                 if (!active || !refreshedBilling) return
                 setProfessionalSubscription(refreshedBilling.subscription)
                 setProfessionalPlans(refreshedBilling.plans)
+                setProfessionalPendingCheckout(null)
                 setProfessionalBillingError('')
               }, checkoutExpiresAt - Date.now())
             }
@@ -1537,6 +1552,7 @@ function App() {
         if (!active) return
         setProfessionalSubscription(subscription)
         setProfessionalPlans(plans)
+        setProfessionalPendingCheckout(pendingCheckoutDetails)
         setProfessionalBillingError(expiryWarning)
       } catch (error) {
         console.error('Falha ao carregar assinatura profissional:', error)
@@ -1553,7 +1569,14 @@ function App() {
       active = false
       if (expiryTimeoutId) window.clearTimeout(expiryTimeoutId)
     }
-  }, [authUser, userProfile, accountSection])
+  }, [
+    authUser,
+    userProfile,
+    accountSection,
+    professionalPendingCheckout?.transactionId,
+    professionalPendingCheckout?.paymentMethod,
+    professionalPendingCheckout?.expiresAt,
+  ])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -3362,14 +3385,29 @@ function App() {
     setProfessionalBillingSavingPlanId(plan.id)
     setProfessionalBillingError('')
     setProfessionalBillingMessage('')
+    setProfessionalPendingCheckout((current) => current?.planId === plan.id
+      && current?.billingPeriod === professionalPaymentPeriod
+      ? { ...current, paymentMethod, expiresAt: null }
+      : current)
     try {
-      return await startProfessionalSubscriptionCheckout(
+      const result = await startProfessionalSubscriptionCheckout(
         supabase,
         plan.id,
         paymentMethod,
         attemptKey,
         { action, cardPayment, billingPeriod: professionalPaymentPeriod },
       )
+      if (result?.transaction_id) {
+        setProfessionalPendingCheckout((current) => ({
+          ...(current?.planId === plan.id && current?.billingPeriod === professionalPaymentPeriod ? current : {}),
+          transactionId: result.transaction_id,
+          planId: plan.id,
+          billingPeriod: professionalPaymentPeriod,
+          paymentMethod,
+          expiresAt: paymentMethod === 'pix' ? result.expires_at || null : null,
+        }))
+      }
+      return result
     } catch (error) {
       console.error('Falha ao iniciar pagamento da assinatura profissional:', error)
       throw new Error(`Não foi possível iniciar o pagamento. ${error.message}`)
@@ -3400,6 +3438,7 @@ function App() {
       .maybeSingle()
     if (error) throw error
     setProfessionalSubscription(data)
+    setProfessionalPendingCheckout(null)
     const periodLabel = ({ monthly: 'mensal', quarterly: 'trimestral', annual: 'anual' })[billingPeriod] || 'mensal'
     setProfessionalBillingMessage(`Pagamento confirmado. O plano “${plan.name}” está ativo no ciclo ${periodLabel}.`)
   }, [authUser])
@@ -3422,9 +3461,43 @@ function App() {
         .maybeSingle()
       if (error) throw error
       setProfessionalSubscription(data)
+      setProfessionalPendingCheckout(null)
     }
     return result
   }, [authUser, professionalPaymentPeriod, professionalPaymentPlan])
+
+  const replaceProfessionalPlanPix = useCallback(async (pendingCheckout) => {
+    if (!supabase || !authUser || !pendingCheckout?.transactionId) {
+      throw new Error('Não foi possível identificar o Pix pendente que será substituído.')
+    }
+    const pendingPlan = professionalPlans.find((plan) => plan.id === pendingCheckout.planId)
+    if (!pendingPlan) throw new Error('O plano do Pix pendente não está mais disponível.')
+    try {
+      const result = await replaceProfessionalSubscriptionPix(
+        supabase,
+        pendingCheckout.transactionId,
+        pendingCheckout.planId,
+        pendingCheckout.billingPeriod,
+      )
+      if (['replaced', 'expired', 'paid'].includes(result?.status)) {
+        const refreshedBilling = await loadProfessionalBillingData(
+          supabase,
+          authUser.id,
+          pendingPlan.account_type,
+        )
+        setProfessionalSubscription(refreshedBilling.subscription)
+        setProfessionalPlans(refreshedBilling.plans)
+        setProfessionalPendingCheckout(null)
+      } else {
+        throw new Error('O Pix pendente não foi cancelado. Tente novamente antes de iniciar outro checkout.')
+      }
+      return result
+    } catch (error) {
+      console.error('Falha ao substituir o Pix pendente da assinatura:', error)
+      setProfessionalBillingError(`Não foi possível substituir o Pix pendente. ${error.message}`)
+      throw error
+    }
+  }, [authUser, professionalPlans])
 
   const releaseAdminListingWithoutCharge = async (listing) => {
     if (!supabase || !authUser || !isAdmin) return false
@@ -5372,6 +5445,7 @@ function App() {
                   {accountPane === 'subscriptions' && isPublicProfessionalAccount && (
                     <ProfessionalSubscriptionPanel
                       subscription={professionalSubscription}
+                      pendingCheckout={professionalPendingCheckout}
                       plans={professionalPlans}
                       listings={userListings}
                       loading={professionalBillingLoading}
@@ -5380,6 +5454,7 @@ function App() {
                       savingPlanId={professionalBillingSavingPlanId}
                       now={listingValidityNow}
                       onStartCheckout={openProfessionalPlanPayment}
+                      onReplacePendingPix={replaceProfessionalPlanPix}
                     />
                   )}
                   {accountPane === 'data' && (

@@ -11383,6 +11383,11 @@ dl.my-area-profile-grid > div {
   background: #0f8a78;
 }
 
+.professional-subscription-period-selector button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .professional-subscription-period-selector .professional-subscription-period-discount {
   border-radius: 999px;
   padding: 3px 6px;
@@ -11509,6 +11514,41 @@ dl.my-area-profile-grid > div {
   background: #e8f7ef;
   font-size: 0.65rem;
   font-weight: 700;
+}
+
+.professional-subscription-pix-countdown {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  margin-top: 5px;
+  color: #8a5a16;
+  font-size: 0.7rem;
+}
+
+.professional-subscription-pix-countdown-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.professional-subscription-pix-countdown-label strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.professional-subscription-pix-countdown-track {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 99px;
+  background: #f3e7d0;
+}
+
+.professional-subscription-pix-countdown-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #d78a22;
+  transition: width 300ms linear;
 }
 
 .listing-payment-period-equivalent {
