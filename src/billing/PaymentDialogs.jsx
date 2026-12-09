@@ -396,8 +396,8 @@ export function IndividualListingPaymentDialog({
     setPixCopied(false)
     try {
       const result = await onStartPayment(listing, 'pix', attemptKey)
-      if (result?.status === 'legacy_pending' && result.checkout_url && result.transaction_id) {
-        setLegacyCheckout(result)
+      if (result?.checkout_url && result.transaction_id) {
+        setLegacyCheckout({ ...result, status: 'legacy_pending' })
         return
       }
       if (result?.status === 'paid') {
@@ -424,8 +424,8 @@ export function IndividualListingPaymentDialog({
     setPaymentError('')
     try {
       const result = await onLoadCardConfig(listing)
-      if (result?.status === 'legacy_pending' && result.checkout_url && result.transaction_id) {
-        setLegacyCheckout(result)
+      if (result?.checkout_url && result.transaction_id) {
+        setLegacyCheckout({ ...result, status: 'legacy_pending' })
         return
       }
       if (result?.status === 'pending' && result.transaction_id) {
@@ -623,7 +623,7 @@ export function IndividualListingPaymentDialog({
         {legacyCheckout && !released && (
           <div className="listing-pix-expired">
             <strong>Retome sua cobrança pendente</strong>
-            <p>Esta cobrança foi iniciada antes da atualização do checkout. Continue pelo Mercado Pago para evitar gerar um pagamento duplicado; a confirmação será acompanhada automaticamente.</p>
+            <p>Continue pelo Mercado Pago para evitar gerar uma cobrança duplicada. A confirmação será acompanhada automaticamente e o anúncio atualizado assim que o pagamento for reconhecido.</p>
             <a className="listing-payment-legacy-link" href={legacyCheckout.checkout_url} target="_blank" rel="noopener noreferrer">
               Retomar pagamento no Mercado Pago
             </a>
