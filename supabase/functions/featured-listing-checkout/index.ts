@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const PRICE_CENTS = 1990
-const CONFIGURATION_VERSION = 'featured-listing-v2'
+const CONFIGURATION_VERSION = 'featured-listing-v3'
 
 const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -161,7 +161,6 @@ Deno.serve(async (request) => {
         && !['bank_transfer', 'credit_card', 'account_money'].includes(type)
       )),
   )
-  excludedPaymentTypeIds.add('account_money')
   const excludedPaymentTypes = [...excludedPaymentTypeIds].map((id) => ({ id }))
   const preferenceBody = {
     items: [{
