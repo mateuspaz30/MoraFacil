@@ -10,8 +10,8 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
-import { IndividualListingPaymentDialog, ProfessionalSubscriptionPaymentDialog } from './billing/PaymentDialogs.jsx'
+import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startFeaturedListingCheckout as requestFeaturedListingCheckout, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
+import { FeaturedListingPaymentDialog, IndividualListingPaymentDialog, ProfessionalSubscriptionPaymentDialog } from './billing/PaymentDialogs.jsx'
 import { hasValidCnpj, hasValidCpf, onlyDigits } from './billing/paymentValidation.js'
 import AdminPanel from './AdminPanel.jsx'
 import CompanyProfileImageCropDialog from './CompanyProfileImageCropDialog.jsx'
@@ -3009,47 +3009,94 @@ function App() {
   }
 
   const startFeaturedListingCheckout = async (listing) => {
-    if (!supabase || !authUser) {
-      setFeaturedCheckoutDialog({ listing, status: 'error', error: 'Entre na sua conta antes de comprar um destaque.' })
+    setFeaturedCheckoutDialog({
+      listing: { ...listing, billing_status: 'pendente_pagamento' },
+      status: 'ready',
+    })
+  }
+
+  const startFeaturedListingPayment = async (listing, paymentMethod, attemptKey, cardPayment, action) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta para iniciar o pagamento do destaque.')
+    const requestAction = action || (paymentMethod === 'credit_card' && cardPayment ? 'card_payment' : undefined)
+    const data = await requestFeaturedListingCheckout(
+      supabase,
+      listing.id,
+      paymentMethod,
+      attemptKey,
+      { action: requestAction, cardPayment },
+    )
+
+    if (data?.transaction_id) {
+      setFeaturedCheckoutDialog((current) => current && String(current.listing.id) === String(listing.id)
+        ? { ...current, transactionId: data.transaction_id }
+        : current)
+    }
+    if (data?.status === 'pending') {
+      const updatedListing = { ...listing, billing_status: 'aguardando_confirmacao' }
+      setFeaturedCheckoutDialog((current) => current && String(current.listing.id) === String(listing.id)
+        ? { ...current, listing: updatedListing, status: 'ready', transactionId: data.transaction_id || current.transactionId }
+        : current)
+    }
+    return data
+  }
+
+  const loadFeaturedListingCardConfig = async (listing) => (
+    startFeaturedListingPayment(listing, 'credit_card', undefined, undefined, 'card_config')
+  )
+
+  const checkFeaturedListingPayment = useCallback(async (transactionId) => {
+    if (!supabase || !authUser) throw new Error('Entre na sua conta para verificar o pagamento.')
+    const { data: transaction, error: transactionError } = await supabase
+      .from('billing_transactions')
+      .select('id, status, listing_id, transaction_type')
+      .eq('id', transactionId)
+      .eq('user_id', authUser.id)
+      .eq('transaction_type', 'featured_listing')
+      .maybeSingle()
+    if (transactionError) throw transactionError
+    if (transaction?.status !== 'pago' || !transaction.listing_id) return transaction
+
+    const { data: listing, error: listingError } = await supabase
+      .from('listings')
+      .select('*')
+      .eq('id', transaction.listing_id)
+      .eq('user_id', authUser.id)
+      .single()
+    if (listingError) throw listingError
+    const updatedListing = {
+      ...listing,
+      coordinates: [listing.latitude, listing.longitude],
+      location: `${listing.neighborhood}, ${listing.city || 'Ipuã-SP'}`,
+      area: formatArea(listing.area),
+      parking_spaces: Number(listing.parking_spaces ?? listing.garages) || 0,
+      owner: true,
+      billing_status: 'pago',
+    }
+    const matchesListing = (item) => String(item.id) === String(listing.id)
+    setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+    setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+    setFeaturedListings((current) => {
+      const remaining = current.filter((item) => !matchesListing(item))
+      return updatedListing.destaque_home ? [...remaining, updatedListing] : remaining
+    })
+    setFeaturedCheckoutDialog((current) => current && matchesListing(current.listing)
+      ? { ...current, listing: updatedListing, status: 'paid' }
+      : current)
+    return { ...transaction, listing: updatedListing }
+  }, [authUser])
+
+  const closeAfterFeaturedListingPayment = useCallback(async (listing, paymentResult) => {
+    if (typeof paymentResult === 'string') {
+      await checkFeaturedListingPayment(paymentResult)
       return
     }
-
-    setFeaturedCheckoutDialog({ listing, status: 'loading', error: '' })
-    try {
-      const { data, error } = await supabase.functions.invoke('featured-listing-checkout', {
-        body: { listingId: listing.id },
-      })
-      if (error) throw error
-      if (!data?.checkout_url || !data?.transaction_id) {
-        throw new Error(data?.error || 'O checkout não retornou os dados esperados.')
-      }
-      setFeaturedCheckoutDialog({
-        listing,
-        status: 'ready',
-        checkoutUrl: data.checkout_url,
-        transactionId: data.transaction_id,
-        error: '',
-      })
-    } catch (error) {
-      console.error('Falha ao iniciar a compra de destaque avulso:', error)
-      const errorResponse = error?.context && typeof error.context.clone === 'function'
-        ? error.context.clone()
-        : null
-      const errorBody = errorResponse
-        ? await errorResponse.json().catch(() => null)
-        : null
-      const serverMessage = typeof errorBody?.error === 'string'
-        ? errorBody.error
-        : typeof errorBody?.message === 'string'
-          ? errorBody.message
-          : ''
-      setFeaturedCheckoutDialog({
-        listing,
-        status: 'error',
-        error: serverMessage || error.message || 'Não foi possível iniciar o pagamento. Tente novamente.',
-      })
+    if (paymentResult?.listing) {
+      if (String(paymentResult.listing.id) !== String(listing.id)) return
+      setFeaturedCheckoutDialog((current) => current && String(current.listing.id) === String(paymentResult.listing.id)
+        ? { ...current, listing: paymentResult.listing, status: 'paid' }
+        : current)
     }
-  }
+  }, [checkFeaturedListingPayment])
 
   const openPlanFeaturedConfirmation = (listing) => {
     setOpenListingActionId(null)
@@ -3122,59 +3169,6 @@ function App() {
       })
     } finally {
       planFeaturedActivationInProgressRef.current = false
-    }
-  }
-
-  const verifyFeaturedListingPayment = async () => {
-    if (!supabase || !authUser || !featuredCheckoutDialog?.transactionId) return
-    setFeaturedCheckoutDialog((current) => ({ ...current, checking: true, error: '' }))
-    try {
-      const { data: transaction, error: transactionError } = await supabase
-        .from('billing_transactions')
-        .select('status')
-        .eq('id', featuredCheckoutDialog.transactionId)
-        .eq('user_id', authUser.id)
-        .eq('transaction_type', 'featured_listing')
-        .maybeSingle()
-      if (transactionError) throw transactionError
-      if (transaction?.status !== 'pago') {
-        setFeaturedCheckoutDialog((current) => ({
-          ...current,
-          checking: false,
-          error: 'O pagamento ainda não foi confirmado. Aguarde alguns instantes e verifique novamente.',
-        }))
-        return
-      }
-
-      const { data: listing, error: listingError } = await supabase
-        .from('listings')
-        .select('*')
-        .eq('id', featuredCheckoutDialog.listing.id)
-        .eq('user_id', authUser.id)
-        .single()
-      if (listingError) throw listingError
-      const updatedListing = {
-        ...listing,
-        coordinates: [listing.latitude, listing.longitude],
-        location: `${listing.neighborhood}, ${listing.city || 'Ipuã-SP'}`,
-        area: formatArea(listing.area),
-        parking_spaces: Number(listing.parking_spaces ?? listing.garages) || 0,
-        owner: true,
-      }
-      setUserListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
-      setPublishedListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
-      setFeaturedListings((current) => {
-        const remaining = current.filter((item) => String(item.id) !== String(listing.id))
-        return updatedListing.destaque_home ? [...remaining, updatedListing] : remaining
-      })
-      setFeaturedCheckoutDialog((current) => ({ ...current, listing: updatedListing, checking: false, status: 'paid', error: '' }))
-    } catch (error) {
-      console.error('Falha ao verificar a compra de destaque avulso:', error)
-      setFeaturedCheckoutDialog((current) => ({
-        ...current,
-        checking: false,
-        error: error.message || 'Não foi possível verificar o pagamento.',
-      }))
     }
   }
 
@@ -3323,13 +3317,7 @@ function App() {
         delete next[listing.id]
         return next
       })
-      if (draft.destaqueHome && !updatedListing.destaque_home && updatedListing.destaque_fila_em) {
-        setModerationMessage(`“${updatedListing.title}” entrou na fila de destaques. Os 7 dias começam quando houver uma vaga na vitrine.`)
-      } else {
-        setModerationMessage(draft.destaqueHome
-          ? `“${updatedListing.title}” está em destaque.`
-          : `O destaque de “${updatedListing.title}” foi removido.`)
-      }
+      setModerationMessage('')
     } catch (error) {
       const missingFeaturedColumns = /(destaque_home|ordem_destaque)/i.test(error.message || '')
       setModerationMessage(missingFeaturedColumns
@@ -3896,11 +3884,6 @@ function App() {
   const standardAccountListings = visibleAccountListings.filter((item) => (
     listingPurposeFilter === 'all' || getListingPurpose(item) === listingPurposeFilter
   ))
-  const ownFeaturedListings = authUser
-    ? userListings
-      .filter((item) => item.user_id === authUser.id && item.destaque_home === true && isListingPubliclyAvailable(item, listingValidityNow))
-      .sort((first, second) => Number(first.ordem_destaque) - Number(second.ordem_destaque))
-    : []
   const totalListingViews = userListings.reduce((total, item) => total + (Number(item.visualizacoes) || 0), 0)
   const totalWhatsAppClicks = userListings.reduce((total, item) => total + (Number(item.whatsapp_clicks) || 0), 0)
   const companyPeriodRangeKey = `${appliedCompanyPeriod.start}:${appliedCompanyPeriod.end}`
@@ -5782,20 +5765,10 @@ function App() {
                         <p>Gerencie seus anúncios e acompanhe o status de cada imóvel.</p>
                       </div>
                     )}
-            {(!isStandardAccount || (isAdmin && ['review', 'neighborhoods'].includes(accountFilter))) && ownFeaturedListings.map((item) => (
-              <p className="moderation-message" role="status" key={item.id}>
-                Seu anúncio “{item.title}” está destacado na posição {item.ordem_destaque} da Home.
-              </p>
-            ))}
             {(!isStandardAccount || (isAdmin && ['review', 'neighborhoods'].includes(accountFilter))) && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
             {(isStandardAccount || isCompanyAccount) && !(isAdmin && ['review', 'neighborhoods'].includes(accountFilter)) ? (
               <div className={`standard-account-dashboard${accountFilter === 'manage' ? ' admin-manage-all' : ''}`}>
                 <div className="standard-account-content">
-                  {isAdmin && ownFeaturedListings.map((item) => (
-                    <p className="moderation-message" role="status" key={item.id}>
-                      Seu anúncio “{item.title}” está destacado na posição {item.ordem_destaque} da Home.
-                    </p>
-                  ))}
                   {isAdmin && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
                   <div className="my-area-listings-filters" aria-label="Filtros de imóveis">
                     <label>
@@ -5941,7 +5914,7 @@ function App() {
                                     <Star size={16} aria-hidden="true" />Usar destaque do plano
                                   </button>}
                                   <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
-                                    <Star size={16} aria-hidden="true" />Comprar destaque · R$ 19,90
+                                    <Star size={16} aria-hidden="true" />Destacar este anúncio · R$ 19,90
                                   </button>
                                 </>
                               ) : null}
@@ -6255,7 +6228,7 @@ function App() {
                               <Star size={16} aria-hidden="true" />Usar destaque do plano
                             </button>}
                             <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
-                              <Star size={16} aria-hidden="true" />Comprar destaque · R$ 19,90
+                              <Star size={16} aria-hidden="true" />Destacar este anúncio · R$ 19,90
                             </button>
                           </>
                         ) : null}
@@ -7207,40 +7180,22 @@ function App() {
         document.body,
       ) : null}
       {featuredCheckoutDialog ? createPortal(
-        <div className="featured-checkout-overlay" role="presentation">
-          <section className="featured-checkout-dialog" role="dialog" aria-modal="true" aria-labelledby="featured-checkout-title">
-            <button type="button" className="featured-checkout-close" aria-label="Fechar" onClick={() => setFeaturedCheckoutDialog(null)}>×</button>
-            <div className="featured-checkout-icon"><Star size={24} aria-hidden="true" /></div>
-            <h2 id="featured-checkout-title">{featuredCheckoutDialog.status === 'paid' ? 'Pagamento confirmado' : 'Destaque avulso'}</h2>
-            <p className="featured-checkout-listing-title">{featuredCheckoutDialog.listing?.title}</p>
-            {featuredCheckoutDialog.status === 'loading' && <p>Preparando o checkout seguro do Mercado Pago…</p>}
-            {featuredCheckoutDialog.status === 'error' && <p className="featured-checkout-error" role="alert">{featuredCheckoutDialog.error}</p>}
-            {featuredCheckoutDialog.status === 'ready' && (
-              <>
-                <p>O destaque custa <strong>R$ 19,90</strong> e o checkout do Mercado Pago permite pagar com Pix ou cartão. Os 7 dias começam quando o anúncio entrar na vitrine.</p>
-                <a className="featured-checkout-primary" href={featuredCheckoutDialog.checkoutUrl} target="_blank" rel="noopener noreferrer">
-                  Ir para o Mercado Pago <ExternalLink size={16} aria-hidden="true" />
-                </a>
-                <button type="button" className="featured-checkout-secondary" disabled={featuredCheckoutDialog.checking} onClick={verifyFeaturedListingPayment}>
-                  {featuredCheckoutDialog.checking ? 'Verificando…' : 'Já paguei · verificar status'}
-                </button>
-              </>
-            )}
-            {featuredCheckoutDialog.status === 'paid' && (
-              <>
-                <p>O pagamento foi reconhecido pelo Mercado Pago.</p>
-                {featuredCheckoutDialog.listing?.destaque_home
-                  ? <p className="featured-checkout-success"><Check size={17} aria-hidden="true" />Seu anúncio está em destaque. Os 7 dias já começaram.</p>
-                  : <p className="featured-checkout-success queued"><Clock3 size={17} aria-hidden="true" />Seu anúncio entrou na fila. A validade começa quando houver uma vaga na vitrine.</p>}
-                <button type="button" className="featured-checkout-primary" onClick={() => setFeaturedCheckoutDialog(null)}>Concluir</button>
-              </>
-            )}
-            {featuredCheckoutDialog.error && featuredCheckoutDialog.status !== 'error' && <p className="featured-checkout-error" role="alert">{featuredCheckoutDialog.error}</p>}
-            {featuredCheckoutDialog.status === 'error' && (
-              <button type="button" className="featured-checkout-secondary" onClick={() => startFeaturedListingCheckout(featuredCheckoutDialog.listing)}>Tentar novamente</button>
-            )}
-          </section>
-        </div>,
+        <FeaturedListingPaymentDialog
+          listing={featuredCheckoutDialog.listing}
+          onClose={() => setFeaturedCheckoutDialog(null)}
+          onStartPayment={startFeaturedListingPayment}
+          onLoadCardConfig={loadFeaturedListingCardConfig}
+          onCheckPayment={checkFeaturedListingPayment}
+          onPaymentApproved={closeAfterFeaturedListingPayment}
+          cardholderName={accountUserProfile?.tipo_usuario === 'imobiliaria'
+            ? accountUserProfile?.nome_responsavel || authUser?.user_metadata?.nome_responsavel || ''
+            : accountUserProfile?.nome_completo || authUser?.user_metadata?.full_name || ''}
+          documentType={accountUserProfile?.tipo_usuario === 'imobiliaria' ? 'CNPJ' : 'CPF'}
+          documentNumber={accountUserProfile?.tipo_usuario === 'imobiliaria'
+            ? accountUserProfile?.cnpj || authUser?.user_metadata?.cnpj || ''
+            : accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
+          email={authUser?.email || ''}
+        />,
         document.body,
       ) : null}
       {professionalPaymentPlan ? createPortal(

@@ -129,6 +129,28 @@ export async function startIndividualListingCheckout(client, listingId, paymentM
   return data
 }
 
+export async function startFeaturedListingCheckout(client, listingId, paymentMethod, attemptKey, options = {}) {
+  const { action, cardPayment } = options
+  const { data, error } = await client.functions.invoke('featured-listing-checkout', {
+    body: {
+      listingId,
+      paymentMethod,
+      ...(attemptKey ? { attemptKey } : {}),
+      ...(action ? { action } : {}),
+      ...(cardPayment ? { cardPayment } : {}),
+    },
+  })
+  if (error) {
+    const response = error.context
+    if (response instanceof Response) {
+      const body = await response.clone().json().catch(() => null)
+      if (body?.error) throw new Error(body.error)
+    }
+    throw error
+  }
+  return data
+}
+
 export async function reconcileIndividualListingPayment(client, paymentId, listingId) {
   const { data, error } = await client.functions.invoke('admin-reconcile-individual-payment', {
     body: { paymentId, listingId: String(listingId) },

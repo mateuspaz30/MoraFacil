@@ -953,6 +953,29 @@
   line-height: 1.5;
 }
 
+.listing-payment-status .listing-featured-payment-result {
+  margin-top: 9px;
+  color: #176f5d;
+  font-weight: 700;
+}
+
+.listing-payment-legacy-link {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border-radius: 9px;
+  background: #0f8a78;
+  color: #fff;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.listing-payment-legacy-link:hover {
+  background: #0b7264;
+}
+
 .listing-payment-progress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

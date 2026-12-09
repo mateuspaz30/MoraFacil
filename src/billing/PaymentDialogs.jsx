@@ -221,7 +221,22 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
   )
 }
 
-export function IndividualListingPaymentDialog({ listing, onClose, onStartPayment, onLoadCardConfig, onCheckPayment, onPaymentApproved, cardholderName, cpf, email }) {
+export function IndividualListingPaymentDialog({
+  listing,
+  onClose,
+  onStartPayment,
+  onLoadCardConfig,
+  onCheckPayment,
+  onPaymentApproved,
+  cardholderName,
+  cpf,
+  documentType = 'CPF',
+  documentNumber = cpf,
+  email,
+  amountCents = 490,
+  checkoutTitle,
+  paymentKind = 'listing',
+}) {
   const [paymentStartingMethod, setPaymentStartingMethod] = useState('')
   const [paymentError, setPaymentError] = useState('')
   const [pixPayment, setPixPayment] = useState(null)
@@ -233,19 +248,26 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
   const [cardFormReady, setCardFormReady] = useState(false)
   const [cardRetry, setCardRetry] = useState(null)
   const [cardRetryNeedsAction, setCardRetryNeedsAction] = useState(false)
+  const [checkingPayment, setCheckingPayment] = useState(false)
+  const [legacyCheckout, setLegacyCheckout] = useState(null)
   const cardSubmittingRef = useRef(false)
   const billingStatus = listing.billing_status
+  const isFeaturedPurchase = paymentKind === 'featured'
+  const idPrefix = isFeaturedPurchase ? 'featured-listing' : 'listing'
   const paymentConfirmed = billingStatus === 'pago'
   const releasedWithoutPayment = ['isento', 'cortesia_admin'].includes(billingStatus)
   const awaitingConfirmation = billingStatus === 'aguardando_confirmacao'
   const released = paymentConfirmed || releasedWithoutPayment
-  const activeStep = released ? 2 : awaitingConfirmation || paymentStartingMethod || pixPayment || cardPayment ? 1 : 0
+  const activeStep = released ? 2 : awaitingConfirmation || paymentStartingMethod || pixPayment || cardPayment || legacyCheckout ? 1 : 0
   const pixExpired = Boolean(pixPayment && pixSecondsRemaining <= 0)
+  const paymentBusy = Boolean(paymentStartingMethod || checkingPayment)
   const pixCountdown = `${String(Math.floor(pixSecondsRemaining / 60)).padStart(2, '0')}:${String(pixSecondsRemaining % 60).padStart(2, '0')}`
   const statusMessage = cardConfig && paymentError
     ? 'Revise os dados do cartão ou repita a tentativa segura para continuar.'
     : paymentConfirmed
-    ? 'Pagamento confirmado. O anúncio está liberado conforme o status atual do sistema.'
+    ? isFeaturedPurchase
+      ? 'Pagamento confirmado. O destaque foi aplicado ao anúncio.'
+      : 'Pagamento confirmado. O anúncio está liberado conforme o status atual do sistema.'
     : billingStatus === 'cortesia_admin'
       ? 'Este anúncio foi liberado pelo administrador sem cobrança.'
       : billingStatus === 'isento'
@@ -257,8 +279,10 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
           : pixPayment
             ? 'Aguardando o pagamento. Esta janela vai atualizar o anúncio automaticamente após a confirmação.'
             : awaitingConfirmation
-              ? 'Checkout iniciado. O sistema aguarda a confirmação segura do Mercado Pago.'
-              : 'A cobrança de R$ 4,90 está pendente. O anúncio permanece fora da vitrine até a confirmação.'
+                ? 'Checkout iniciado. O sistema aguarda a confirmação segura do Mercado Pago.'
+                : legacyCheckout
+                  ? 'Esta cobrança foi criada no checkout anterior e continua aguardando a confirmação do Mercado Pago.'
+              : `A cobrança de ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amountCents / 100)} está pendente. O anúncio permanece fora da vitrine até a confirmação.`
 
   useEffect(() => {
     if (!pixPayment?.expires_at) return undefined
@@ -273,6 +297,14 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
     const intervalId = window.setInterval(updateCountdown, 1000)
     return () => window.clearInterval(intervalId)
   }, [pixPayment])
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !paymentBusy) onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose, paymentBusy])
 
   useEffect(() => {
     if (!pixPayment?.transaction_id) return undefined
@@ -300,6 +332,34 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
       window.clearInterval(intervalId)
     }
   }, [listing, onCheckPayment, onPaymentApproved, pixPayment])
+
+  useEffect(() => {
+    if (!legacyCheckout?.transaction_id) return undefined
+    let active = true
+    let checking = false
+    const verifyPayment = async () => {
+      if (checking) return
+      checking = true
+      try {
+        const result = await onCheckPayment(legacyCheckout.transaction_id)
+        if (active && result?.status === 'pago') {
+          await onPaymentApproved(listing, result.listing)
+          setLegacyCheckout(null)
+        }
+      } catch (error) {
+        console.error('Falha ao consultar o pagamento legado do destaque:', error)
+        if (active) setPaymentError('Não foi possível consultar a confirmação agora. O modal continuará tentando.')
+      } finally {
+        checking = false
+      }
+    }
+    verifyPayment()
+    const intervalId = window.setInterval(verifyPayment, 3000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [legacyCheckout, listing, onCheckPayment, onPaymentApproved])
 
   useEffect(() => {
     if (!cardPayment?.transaction_id) return undefined
@@ -336,6 +396,10 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
     setPixCopied(false)
     try {
       const result = await onStartPayment(listing, 'pix', attemptKey)
+      if (result?.status === 'legacy_pending' && result.checkout_url && result.transaction_id) {
+        setLegacyCheckout(result)
+        return
+      }
       if (result?.status === 'paid') {
         await onPaymentApproved(listing, result.transaction_id)
         return
@@ -360,6 +424,10 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
     setPaymentError('')
     try {
       const result = await onLoadCardConfig(listing)
+      if (result?.status === 'legacy_pending' && result.checkout_url && result.transaction_id) {
+        setLegacyCheckout(result)
+        return
+      }
       if (result?.status === 'pending' && result.transaction_id) {
         setCardConfig({ pending: true })
         setCardPayment(result)
@@ -392,6 +460,7 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
       }
       if (result?.status === 'rejected') {
         setCardRetry(null)
+        setCardConfig((current) => current ? { ...current, attempt_key: crypto.randomUUID() } : current)
         setPaymentError(result.message || 'O pagamento não foi aprovado. Confira os dados ou tente outro cartão.')
         return
       }
@@ -416,12 +485,15 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
       setPaymentError('Tente novamente a solicitação pendente antes de iniciar uma nova tentativa.')
       return
     }
-    const cpfNumber = onlyDigits(cardData.identificationNumber || '')
-    if (!hasValidCpf(cpfNumber)) {
-      setPaymentError('Informe um CPF válido para o titular do cartão.')
+    const payerDocument = onlyDigits(cardData.identificationNumber || '')
+    const validDocument = cardData.identificationType === 'CNPJ'
+      ? hasValidCnpj(payerDocument)
+      : cardData.identificationType === 'CPF' && hasValidCpf(payerDocument)
+    if (!validDocument) {
+      setPaymentError('Informe um CPF ou CNPJ válido para o titular do cartão.')
       return
     }
-    if (cardData.identificationType !== 'CPF'
+    if (!['CPF', 'CNPJ'].includes(cardData.identificationType)
       || !cardData.token
       || !cardData.paymentMethodId
       || !cardData.issuerId
@@ -438,7 +510,7 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
         issuerId: String(cardData.issuerId),
         installments: Number(cardData.installments),
         identificationType: cardData.identificationType,
-        identificationNumber: cpfNumber,
+        identificationNumber: payerDocument,
         cardholderName: cardData.cardholderName.trim(),
       },
     }
@@ -457,21 +529,48 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
     }
   }
 
+  const verifyPaymentNow = async () => {
+    const transactionId = pixPayment?.transaction_id || cardPayment?.transaction_id || legacyCheckout?.transaction_id
+    if (!transactionId || checkingPayment) return
+    setCheckingPayment(true)
+    setPaymentError('')
+    try {
+      const result = await onCheckPayment(transactionId)
+      if (result?.status === 'pago') await onPaymentApproved(listing, result.listing)
+      else setPaymentError('O pagamento ainda não foi confirmado. Aguarde alguns instantes e tente novamente.')
+    } catch (error) {
+      console.error('Falha ao verificar o pagamento do destaque:', error)
+      setPaymentError(error.message || 'Não foi possível verificar o pagamento agora.')
+    } finally {
+      setCheckingPayment(false)
+    }
+  }
+
   return (
-    <div className="property-modal-backdrop listing-payment-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="property-modal-backdrop listing-payment-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !paymentBusy && onClose()}>
       <section className="listing-payment-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-payment-title">
         <header className="listing-payment-heading">
           <div>
-            <span className="listing-payment-eyebrow">Pagamento do anúncio</span>
-            <h2 id="listing-payment-title">{cardConfig ? 'Pague com cartão de crédito' : listing.title}</h2>
-            {cardConfig && <p className="listing-card-listing-title">{listing.title}</p>}
+            <span className="listing-payment-eyebrow">{isFeaturedPurchase ? 'Destaque pago' : 'Pagamento do anúncio'}</span>
+            <h2 id="listing-payment-title">{checkoutTitle || (cardConfig ? 'Pague com cartão de crédito' : listing.title)}</h2>
+            {(cardConfig || isFeaturedPurchase) && <p className="listing-card-listing-title">{listing.title}</p>}
           </div>
-          <button type="button" className="listing-payment-close" aria-label="Fechar pagamento" onClick={onClose}>×</button>
+          <button type="button" className="listing-payment-close" aria-label="Fechar pagamento" disabled={paymentBusy} onClick={onClose}>×</button>
         </header>
 
         <div className={`listing-payment-status${released ? ' is-released' : ''}`} role="status">
-          <strong>{released ? 'Anúncio liberado' : pixPayment ? pixExpired ? 'Pix expirado' : 'Aguardando o pagamento...' : awaitingConfirmation || paymentStartingMethod ? 'Processando pagamento' : 'Aguardando pagamento'}</strong>
+          <strong>{released
+            ? isFeaturedPurchase ? 'Destaque confirmado' : 'Anúncio liberado'
+            : pixPayment ? pixExpired ? 'Pix expirado' : 'Aguardando o pagamento...'
+              : awaitingConfirmation || paymentStartingMethod ? 'Processando pagamento' : 'Aguardando pagamento'}</strong>
           <p>{statusMessage}</p>
+          {isFeaturedPurchase && paymentConfirmed && (
+            <p className="listing-featured-payment-result">
+              {listing.destaque_home
+                ? 'Seu anúncio está na vitrine. Os 7 dias de destaque já começaram.'
+                : 'Seu anúncio entrou na fila automática. Os 7 dias começam quando houver uma vaga na vitrine.'}
+            </p>
+          )}
         </div>
 
         <ol className="listing-payment-progress" aria-label="Etapas do pagamento">
@@ -485,8 +584,14 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
 
         <div className={`listing-payment-amount${cardConfig ? ' is-card-checkout' : ''}`}>
           <span>{cardConfig ? 'Total a pagar' : 'Valor do pagamento'}</span>
-          <strong>{releasedWithoutPayment ? 'R$ 0,00' : 'R$ 4,90'}</strong>
+          <strong>{releasedWithoutPayment ? 'R$ 0,00' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amountCents / 100)}</strong>
         </div>
+
+        {isFeaturedPurchase && !paymentConfirmed && (
+          <p className="listing-payment-integration-note">
+            Pague com Pix ou cartão. Os até 7 dias começam quando o anúncio entrar na vitrine; se as 20 vagas estiverem ocupadas, ele entra na fila automaticamente.
+          </p>
+        )}
 
         {pixPayment && !pixExpired && !released && (
           <div className="listing-pix-checkout">
@@ -499,9 +604,9 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
               <img src={`data:image/png;base64,${pixPayment.qr_code_base64}`} alt="QR Code Pix para pagamento do anúncio" />
             </div>
             <p className="listing-pix-instructions">Escaneie o QR Code no aplicativo do seu banco ou copie o código Pix abaixo.</p>
-            <label className="listing-pix-code-label" htmlFor="listing-pix-copy-code">Pix Copia e Cola</label>
+            <label className="listing-pix-code-label" htmlFor={`${idPrefix}-pix-copy-code`}>Pix Copia e Cola</label>
             <div className="listing-pix-code-row">
-              <textarea id="listing-pix-copy-code" value={pixPayment.qr_code} readOnly rows={3} onFocus={(event) => event.target.select()} />
+              <textarea id={`${idPrefix}-pix-copy-code`} value={pixPayment.qr_code} readOnly rows={3} onFocus={(event) => event.target.select()} />
               <button type="button" onClick={copyPixCode} aria-label="Copiar código Pix">
                 {pixCopied ? <Check size={19} aria-hidden="true" /> : <Copy size={19} aria-hidden="true" />}
                 {pixCopied ? 'Copiado' : 'Copiar'}
@@ -509,10 +614,26 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
             </div>
             <p className="listing-pix-waiting" role="status"><span aria-hidden="true" />Aguardando o pagamento...</p>
             <p className="listing-pix-instructions">Após pagar, confirmaremos automaticamente e atualizaremos seu anúncio. Não feche esta janela até aparecer a confirmação.</p>
+            <button type="button" className="listing-card-back" disabled={checkingPayment} onClick={verifyPaymentNow}>
+              {checkingPayment ? 'Verificando…' : 'Já paguei · verificar status'}
+            </button>
           </div>
         )}
 
-        {!released && !pixPayment && !cardConfig && !cardPayment && (
+        {legacyCheckout && !released && (
+          <div className="listing-pix-expired">
+            <strong>Retome sua cobrança pendente</strong>
+            <p>Esta cobrança foi iniciada antes da atualização do checkout. Continue pelo Mercado Pago para evitar gerar um pagamento duplicado; a confirmação será acompanhada automaticamente.</p>
+            <a className="listing-payment-legacy-link" href={legacyCheckout.checkout_url} target="_blank" rel="noopener noreferrer">
+              Retomar pagamento no Mercado Pago
+            </a>
+            <button type="button" className="listing-card-back" disabled={checkingPayment} onClick={verifyPaymentNow}>
+              {checkingPayment ? 'Verificando…' : 'Já paguei · verificar status'}
+            </button>
+          </div>
+        )}
+
+        {!released && !pixPayment && !cardConfig && !cardPayment && !legacyCheckout && (
           <>
             <h3 className="listing-payment-methods-title">Forma de pagamento</h3>
             <div className="listing-payment-methods">
@@ -535,10 +656,12 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
           <div className="listing-card-checkout">
             <MercadoPagoCreditCardForm
               publicKey={cardConfig.public_key}
-              amountCents={490}
-              idPrefix="listing"
+              amountCents={amountCents}
+              idPrefix={idPrefix}
               cardholderName={cardholderName}
-              cpf={cpf}
+              cpf={documentNumber}
+              documentType={documentType}
+              documentNumber={documentNumber}
               email={email}
               busy={paymentStartingMethod === 'credit_card'}
               ready={cardFormReady}
@@ -572,6 +695,9 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
             <span aria-hidden="true" />
             <strong>Processando pagamento pelo Mercado Pago</strong>
             <p>A aprovação pode levar alguns instantes. O anúncio será atualizado automaticamente após a confirmação.</p>
+            <button type="button" className="listing-card-back" disabled={checkingPayment} onClick={verifyPaymentNow}>
+              {checkingPayment ? 'Verificando…' : 'Já paguei · verificar status'}
+            </button>
           </div>
         )}
 
@@ -589,10 +715,21 @@ export function IndividualListingPaymentDialog({ listing, onClose, onStartPaymen
         {paymentError && <p className="listing-payment-error" role="alert">{paymentError}</p>}
 
         <div className="listing-payment-actions">
-          <button type="button" onClick={onClose}>{released ? 'Fechar' : 'Entendi'}</button>
+          <button type="button" disabled={paymentBusy} onClick={onClose}>{released ? 'Fechar' : 'Entendi'}</button>
         </div>
       </section>
     </div>
+  )
+}
+
+export function FeaturedListingPaymentDialog(props) {
+  return (
+    <IndividualListingPaymentDialog
+      {...props}
+      amountCents={1990}
+      checkoutTitle="Destacar este anúncio"
+      paymentKind="featured"
+    />
   )
 }
 
