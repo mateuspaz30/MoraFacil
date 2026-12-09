@@ -3637,6 +3637,33 @@
   padding: 12px 4px 2px 0;
 }
 
+.account-card-heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.account-card-heading-copy {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.account-card-heading-copy .account-card-location {
+  margin-top: 5px;
+}
+
+.account-card-featured-actions {
+  display: flex;
+  max-width: 100%;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
 .account-card-body h3 {
   margin: 0;
   color: #16375b;
@@ -6481,6 +6508,27 @@ dl.my-area-profile-grid > div {
   padding: 9px 5px 7px;
 }
 
+.standard-listing-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 9px;
+}
+
+.standard-listing-card-heading-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.standard-listing-card-heading .standard-listing-location {
+  margin-top: 4px;
+}
+
+.standard-listing-card-heading .featured-listing-purchase {
+  flex: 0 0 auto;
+}
+
 .standard-listing-card-body h3 {
   overflow: hidden;
   margin: 0;
@@ -7097,6 +7145,18 @@ dl.my-area-profile-grid > div {
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.standard-account-dashboard .standard-listing-card-heading {
+  gap: 12px;
+}
+
+.standard-account-dashboard .standard-listing-card-heading-copy {
+  flex: 1 1 0;
+}
+
+.standard-account-dashboard .standard-listing-card-heading .featured-listing-purchase {
+  margin-top: 1px;
 }
 
 .standard-account-dashboard .standard-listing-location,
@@ -15443,6 +15503,8 @@ dl.my-area-profile-grid > div {
 
 .featured-listing-status {
   display: inline-flex;
+  width: fit-content;
+  align-self: flex-start;
   max-width: 100%;
   min-height: 24px;
   align-items: center;

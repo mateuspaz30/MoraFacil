@@ -5832,8 +5832,17 @@ function App() {
                           <article key={item.id} className="account-dashboard-card standard-listing-card">
                             <StandardListingGallery listing={item} purpose={purpose} />
                             <div className="standard-listing-card-body">
-                              <h3>{item.title}</h3>
-                              <p className="standard-listing-location"><MapPin size={16} strokeWidth={2.2} aria-hidden="true" />{item.location || getListingLocation(item)}</p>
+                              <div className="standard-listing-card-heading">
+                                <div className="standard-listing-card-heading-copy">
+                                  <h3>{item.title}</h3>
+                                  <p className="standard-listing-location"><MapPin size={16} strokeWidth={2.2} aria-hidden="true" />{item.location || getListingLocation(item)}</p>
+                                </div>
+                                {!isAdmin && listingApproved && !item.destaque_home && !item.destaque_fila_em && (
+                                  <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
+                                    <Star size={14} aria-hidden="true" />Destacar anúncio
+                                  </button>
+                                )}
+                              </div>
                               <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
                               {item.destaque_home && <span className="featured-listing-status" title="O destaque permanece ativo por até 7 dias."><Check size={13} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · até ${featuredExpiryLabel}` : ''}</span>}
                               {!item.destaque_home && item.destaque_fila_em && <span className="featured-listing-status queued" title="Os 7 dias começam quando o anúncio entrar na vitrine."><Clock3 size={13} aria-hidden="true" />Destaque na fila</span>}
@@ -5899,16 +5908,6 @@ function App() {
                               </div>
                             </div>
                             <div className="standard-listing-actions">
-                              {!isAdmin && listingApproved && !item.destaque_home && !item.destaque_fila_em ? (
-                                <>
-                                  {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
-                                    <Star size={16} aria-hidden="true" />Usar destaque do plano
-                                  </button>}
-                                  <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
-                                    <Star size={14} aria-hidden="true" />Destacar anúncio
-                                  </button>
-                                </>
-                              ) : null}
                               {isAdmin && (
                                 <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
                                   <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
@@ -5967,6 +5966,9 @@ function App() {
                                 <button type="button" className="standard-listing-menu-trigger" aria-label={`Mais ações para ${item.title}`} aria-expanded={openListingActionId === item.id} onClick={() => setOpenListingActionId((current) => current === item.id ? null : item.id)}><MoreHorizontal size={22} aria-hidden="true" /></button>
                                 {openListingActionId === item.id && (
                                   <div className="standard-listing-menu">
+                                    {!isAdmin && canUsePlanFeaturedListing && listingApproved && !item.destaque_home && !item.destaque_fila_em && (
+                                      <button type="button" onClick={() => openPlanFeaturedConfirmation(item)}><Star size={15} aria-hidden="true" />Usar destaque do plano</button>
+                                    )}
                                     {statusKey === 'published' && <button type="button" onClick={() => { setOpenListingActionId(null); completeListing(item) }}>Marcar concluído</button>}
                                     {canRenewIndividualListing && item.billing_status !== 'pendente_pagamento' && item.billing_status !== 'aguardando_confirmacao' && <button type="button" disabled={statusSavingId === item.id} onClick={() => openIndividualListingRenewalConfirmation(item)}>{statusSavingId === item.id ? 'Reativando…' : 'Reativar anúncio'}</button>}
                                     {accountUserType === 'pessoa_fisica' && paymentPending && <button type="button" onClick={(event) => {
@@ -6185,8 +6187,22 @@ function App() {
                         <span className={`account-status-badge purpose-badge purpose-${purpose}`}>{getListingPurposeLabel(item).toLocaleUpperCase('pt-BR')}</span>
                       </div>
                       <div className="account-card-body">
-                        <h3>{item.title}</h3>
-                        <p className="account-card-location"><FilterIcon name="pin" />{item.location}</p>
+                        <div className="account-card-heading">
+                          <div className="account-card-heading-copy">
+                            <h3>{item.title}</h3>
+                            <p className="account-card-location"><FilterIcon name="pin" />{item.location}</p>
+                          </div>
+                          {!isAdmin && statusKey === 'published' && !item.destaque_home && !item.destaque_fila_em && (
+                            <div className="account-card-featured-actions">
+                              {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
+                                <Star size={14} aria-hidden="true" />Usar destaque do plano
+                              </button>}
+                              <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
+                                <Star size={14} aria-hidden="true" />Destacar anúncio
+                              </button>
+                            </div>
+                          )}
+                        </div>
                         <p className="account-card-type"><span aria-hidden="true">{propertyType.icon}</span> {propertyType.label}</p>
                         <p className="account-status-text">Status: {getListingStatusLabel(item)}</p>
                         {accountFilter === 'review' && <p className="account-card-submitted">Enviado em {item.created_at ? new Intl.DateTimeFormat('pt-BR').format(new Date(item.created_at)) : 'data indisponível'}</p>}
@@ -6204,16 +6220,6 @@ function App() {
                         {statusKey === 'rejected' && <div className="account-rejection-reason"><strong>Motivo da reprovação</strong><p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p></div>}
                       </div>
                       <div className="account-card-actions">
-                        {!isAdmin && statusKey === 'published' && !item.destaque_home && !item.destaque_fila_em ? (
-                          <>
-                            {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
-                              <Star size={16} aria-hidden="true" />Usar destaque do plano
-                            </button>}
-                            <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
-                              <Star size={14} aria-hidden="true" />Destacar anúncio
-                            </button>
-                          </>
-                        ) : null}
                         {isAdmin && (
                           <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
                             <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
