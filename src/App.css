@@ -15454,6 +15454,33 @@ dl.my-area-profile-grid > div {
   background: #d7f0e9;
 }
 
+.standard-listing-actions .featured-listing-purchase,
+.account-card-actions .featured-listing-purchase {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  box-sizing: border-box;
+  white-space: normal;
+}
+
+.account-card-actions .featured-listing-purchase {
+  font-size: 0.78rem;
+}
+
+.featured-listing-purchase.is-current,
+.featured-listing-purchase.is-current:hover {
+  border-color: #c9e8df;
+  background: #edf8f4;
+  color: #176f5d;
+  opacity: 1;
+  cursor: default;
+}
+
+.featured-listing-purchase.is-current:disabled {
+  opacity: 1;
+}
+
 .featured-checkout-overlay {
   position: fixed;
   z-index: 1600;
@@ -15504,6 +15531,29 @@ dl.my-area-profile-grid > div {
   color: #0f8a78;
 }
 
+.featured-checkout-icon.error {
+  background: #fff1f0;
+  color: #b42318;
+}
+
+.plan-featured-dialog .featured-checkout-listing-title {
+  margin-bottom: 16px;
+}
+
+.plan-featured-dialog-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.plan-featured-dialog-actions .featured-checkout-primary,
+.plan-featured-dialog-actions .featured-checkout-secondary {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  margin-top: 0;
+}
+
 .featured-checkout-close {
   position: absolute;
   top: 12px;
@@ -15516,6 +15566,11 @@ dl.my-area-profile-grid > div {
   color: #526a82;
   font-size: 1.5rem;
   cursor: pointer;
+}
+
+.featured-checkout-close:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .featured-checkout-primary,
@@ -15558,5 +15613,9 @@ dl.my-area-profile-grid > div {
 @media (max-width: 520px) {
   .featured-checkout-dialog {
     padding: 24px 20px;
+  }
+
+  .plan-featured-dialog-actions {
+    flex-direction: column-reverse;
   }
 }

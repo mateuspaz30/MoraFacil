@@ -843,11 +843,12 @@ function App() {
   const [userProfileError, setUserProfileError] = useState('')
   const [userProfileLoadedFor, setUserProfileLoadedFor] = useState(() => isSupabaseConfigured ? '' : 'local')
   const [listingValidityNow, setListingValidityNow] = useState(() => Date.now())
-  const [listingValidityMessage, setListingValidityMessage] = useState({ text: '', error: false })
   const [listingRenewalConfirmation, setListingRenewalConfirmation] = useState(null)
   const [listingRenewalConfirming, setListingRenewalConfirming] = useState(false)
   const [listingPaymentDialog, setListingPaymentDialog] = useState(null)
   const [featuredCheckoutDialog, setFeaturedCheckoutDialog] = useState(null)
+  const [planFeaturedDialog, setPlanFeaturedDialog] = useState(null)
+  const planFeaturedActivationInProgressRef = useRef(false)
   const [professionalDirectory, setProfessionalDirectory] = useState({
     status: supabase ? 'idle' : 'error',
     profiles: [],
@@ -3039,14 +3040,32 @@ function App() {
     }
   }
 
-  const activatePlanFeaturedListing = async (listing) => {
+  const openPlanFeaturedConfirmation = (listing) => {
+    setOpenListingActionId(null)
+    setPlanFeaturedDialog({ listing, status: 'confirm' })
+  }
+
+  const closePlanFeaturedDialog = () => {
+    if (planFeaturedDialog?.status === 'loading') return
+    setPlanFeaturedDialog(null)
+  }
+
+  const confirmPlanFeaturedListing = async () => {
+    const listing = planFeaturedDialog?.listing
+    if (!listing || planFeaturedDialog?.status === 'loading' || planFeaturedActivationInProgressRef.current) return
+    planFeaturedActivationInProgressRef.current = true
     if (!supabase || !authUser) {
-      setListingValidityMessage({ text: 'Entre na sua conta antes de usar um destaque do plano.', error: true })
+      setPlanFeaturedDialog({
+        listing,
+        status: 'error',
+        error: 'Entre na sua conta novamente para usar o destaque do plano.',
+        errorKind: 'session',
+      })
+      planFeaturedActivationInProgressRef.current = false
       return
     }
 
-    setOpenListingActionId(null)
-    setListingValidityMessage({ text: '', error: false })
+    setPlanFeaturedDialog({ listing, status: 'loading' })
     try {
       const { data, error } = await supabase.rpc('request_plan_featured_listing', {
         target_listing_id: listing.id,
@@ -3068,18 +3087,30 @@ function App() {
         const remaining = current.filter((item) => String(item.id) !== String(row.id))
         return updatedListing.destaque_home ? [...remaining, updatedListing] : remaining
       })
-      setListingValidityMessage({
-        text: updatedListing.destaque_fila_em
-          ? 'Seu destaque do plano entrou na fila. A validade de 7 dias começa quando houver uma vaga na vitrine.'
-          : 'Destaque do plano ativado por até 7 dias.',
-        error: false,
+      setPlanFeaturedDialog({
+        listing: updatedListing,
+        status: updatedListing.destaque_fila_em ? 'queued' : 'active',
       })
     } catch (error) {
       console.error('Falha ao ativar destaque incluído no plano:', error)
-      setListingValidityMessage({
-        text: `Não foi possível ativar o destaque do plano. ${error.message || 'Tente novamente.'}`,
-        error: true,
+      const backendMessage = String(error.message || '')
+      const isQuotaError = /limite|duas ativações|saldo/i.test(backendMessage)
+      const needsPlan = /plano profissional ativo/i.test(backendMessage)
+      const friendlyMessage = /limite simultâneo/i.test(backendMessage)
+        ? 'Você já atingiu o limite de destaques ativos ou na fila permitido pelo seu plano.'
+        : /duas ativações/i.test(backendMessage)
+          ? 'Você já usou as duas ativações de destaque permitidas pelo plano nos últimos 7 dias.'
+          : needsPlan
+            ? 'Seu plano atual não inclui destaques. Consulte os planos disponíveis para ver as opções.'
+            : 'Não foi possível concluir a ativação agora. Tente novamente ou compre um destaque avulso.'
+      setPlanFeaturedDialog({
+        listing,
+        status: 'error',
+        error: friendlyMessage,
+        errorKind: isQuotaError ? 'limit' : needsPlan ? 'plan' : 'general',
       })
+    } finally {
+      planFeaturedActivationInProgressRef.current = false
     }
   }
 
@@ -3736,6 +3767,19 @@ function App() {
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
   }, [])
+
+  useEffect(() => {
+    if (!planFeaturedDialog) return undefined
+
+    const handlePlanFeaturedEscape = (event) => {
+      if (event.key === 'Escape' && planFeaturedDialog.status !== 'loading') {
+        setPlanFeaturedDialog(null)
+      }
+    }
+
+    document.addEventListener('keydown', handlePlanFeaturedEscape)
+    return () => document.removeEventListener('keydown', handlePlanFeaturedEscape)
+  }, [planFeaturedDialog])
 
   const userFirstName = (() => {
     const metadata = authUser?.user_metadata || {}
@@ -5764,11 +5808,6 @@ function App() {
                       </select>
                     </label>
                   </div>
-                  {listingValidityMessage.text && (
-                    <p className={`my-area-feedback${listingValidityMessage.error ? ' error' : ''}`} role={listingValidityMessage.error ? 'alert' : 'status'}>
-                      {listingValidityMessage.text}
-                    </p>
-                  )}
                   {standardAccountListings.length === 0 ? (
                     <div className="account-empty">{accountFilter === 'manage' ? 'Não há anúncios cadastrados para gerenciar.' : userListings.length ? 'Nenhum imóvel corresponde aos filtros selecionados.' : 'Você ainda não cadastrou imóveis.'}</div>
                   ) : (
@@ -5879,16 +5918,22 @@ function App() {
                               </div>
                             </div>
                             <div className="standard-listing-actions">
-                              {!isAdmin && listingApproved && !item.destaque_home && !item.destaque_fila_em && (
+                              {!isAdmin && (item.destaque_home || item.destaque_fila_em) ? (
+                                <button type="button" className="featured-listing-purchase is-current" disabled>
+                                  {item.destaque_home
+                                    ? <><Check size={16} aria-hidden="true" />Destaque ativo</>
+                                    : <><Clock3 size={16} aria-hidden="true" />Destaque na fila</>}
+                                </button>
+                              ) : !isAdmin && listingApproved ? (
                                 <>
-                                  {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => activatePlanFeaturedListing(item)}>
+                                  {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
                                     <Star size={16} aria-hidden="true" />Usar destaque do plano
                                   </button>}
                                   <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
                                     <Star size={16} aria-hidden="true" />Comprar destaque · R$ 19,90
                                   </button>
                                 </>
-                              )}
+                              ) : null}
                               {isAdmin && (
                                 <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
                                   <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
@@ -6187,16 +6232,22 @@ function App() {
                         {statusKey === 'rejected' && <div className="account-rejection-reason"><strong>Motivo da reprovação</strong><p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p></div>}
                       </div>
                       <div className="account-card-actions">
-                        {!isAdmin && statusKey === 'published' && !item.destaque_home && !item.destaque_fila_em && (
+                        {!isAdmin && (item.destaque_home || item.destaque_fila_em) ? (
+                          <button type="button" className="featured-listing-purchase is-current" disabled>
+                            {item.destaque_home
+                              ? <><Check size={16} aria-hidden="true" />Destaque ativo</>
+                              : <><Clock3 size={16} aria-hidden="true" />Destaque na fila</>}
+                          </button>
+                        ) : !isAdmin && statusKey === 'published' ? (
                           <>
-                            {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => activatePlanFeaturedListing(item)}>
+                            {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => openPlanFeaturedConfirmation(item)}>
                               <Star size={16} aria-hidden="true" />Usar destaque do plano
                             </button>}
                             <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
                               <Star size={16} aria-hidden="true" />Comprar destaque · R$ 19,90
                             </button>
                           </>
-                        )}
+                        ) : null}
                         {isAdmin && (
                           <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
                             <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
@@ -7035,6 +7086,113 @@ function App() {
           cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
           email={authUser?.email || ''}
         />,
+        document.body,
+      ) : null}
+      {planFeaturedDialog ? createPortal(
+        <div
+          className="featured-checkout-overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && planFeaturedDialog.status !== 'loading') {
+              setPlanFeaturedDialog(null)
+            }
+          }}
+        >
+          <section
+            className="featured-checkout-dialog plan-featured-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-featured-title"
+            aria-busy={planFeaturedDialog.status === 'loading'}
+          >
+            <button
+              type="button"
+              className="featured-checkout-close"
+              aria-label="Fechar"
+              disabled={planFeaturedDialog.status === 'loading'}
+              onClick={closePlanFeaturedDialog}
+            >
+              ×
+            </button>
+            <div className={`featured-checkout-icon${planFeaturedDialog.status === 'error' ? ' error' : ''}`}>
+              {planFeaturedDialog.status === 'queued'
+                ? <Clock3 size={24} aria-hidden="true" />
+                : planFeaturedDialog.status === 'error'
+                  ? <Info size={24} aria-hidden="true" />
+                  : planFeaturedDialog.status === 'active'
+                    ? <Check size={24} aria-hidden="true" />
+                    : <Star size={24} aria-hidden="true" />}
+            </div>
+            <h2 id="plan-featured-title">
+              {planFeaturedDialog.status === 'confirm' || planFeaturedDialog.status === 'loading'
+                ? 'Ativar destaque do plano'
+                : planFeaturedDialog.status === 'active'
+                  ? 'Destaque ativado'
+                  : planFeaturedDialog.status === 'queued'
+                    ? 'Anúncio na fila de espera'
+                    : 'Não foi possível ativar'}
+            </h2>
+            <p className="featured-checkout-listing-title">{planFeaturedDialog.listing?.title}</p>
+            {(planFeaturedDialog.status === 'confirm' || planFeaturedDialog.status === 'loading') && (
+              <>
+                <p>Seu anúncio ficará em destaque no carrossel da Home por até <strong>7 dias</strong>. Se as <strong>20 vagas</strong> estiverem ocupadas, ele entrará automaticamente na fila e o prazo começa quando surgir uma vaga.</p>
+                <p>A ativação respeita o saldo de destaques do seu plano e o limite de até duas novas ativações por semana.</p>
+              </>
+            )}
+            {planFeaturedDialog.status === 'loading' && <p role="status">Ativando destaque…</p>}
+            {planFeaturedDialog.status === 'active' && (
+              <p className="featured-checkout-success"><Check size={17} aria-hidden="true" />O anúncio já está no carrossel da Home. O destaque ficará ativo por até 7 dias.</p>
+            )}
+            {planFeaturedDialog.status === 'queued' && (
+              <p className="featured-checkout-success queued"><Clock3 size={17} aria-hidden="true" />O anúncio entrou na fila e será ativado automaticamente assim que abrir uma vaga no carrossel. Os 7 dias começam quando ele entrar na vitrine.</p>
+            )}
+            {planFeaturedDialog.status === 'error' && <p className="featured-checkout-error" role="alert">{planFeaturedDialog.error}</p>}
+            <div className="plan-featured-dialog-actions">
+              {planFeaturedDialog.status === 'confirm' && (
+                <>
+                  <button type="button" className="featured-checkout-secondary" onClick={closePlanFeaturedDialog}>Cancelar</button>
+                  <button type="button" className="featured-checkout-primary" onClick={confirmPlanFeaturedListing}>Confirmar destaque</button>
+                </>
+              )}
+              {planFeaturedDialog.status === 'loading' && (
+                <button type="button" className="featured-checkout-primary" disabled>Processando…</button>
+              )}
+              {['active', 'queued'].includes(planFeaturedDialog.status) && (
+                <button type="button" className="featured-checkout-primary" onClick={closePlanFeaturedDialog}>Entendi</button>
+              )}
+              {planFeaturedDialog.status === 'error' && (
+                <>
+                  <button type="button" className="featured-checkout-secondary" onClick={closePlanFeaturedDialog}>Fechar</button>
+                  {planFeaturedDialog.errorKind === 'limit' && (
+                    <button
+                      type="button"
+                      className="featured-checkout-primary"
+                      onClick={() => {
+                        const listing = planFeaturedDialog.listing
+                        setPlanFeaturedDialog(null)
+                        startFeaturedListingCheckout(listing)
+                      }}
+                    >
+                      Comprar destaque · R$ 19,90
+                    </button>
+                  )}
+                  {planFeaturedDialog.errorKind === 'plan' && (
+                    <button
+                      type="button"
+                      className="featured-checkout-primary"
+                      onClick={() => {
+                        setPlanFeaturedDialog(null)
+                        navigateToPath(`${getAccountSectionPath('account')}?secao=assinaturas`)
+                      }}
+                    >
+                      Ver planos
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        </div>,
         document.body,
       ) : null}
       {featuredCheckoutDialog ? createPortal(
