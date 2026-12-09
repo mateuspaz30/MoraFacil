@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
-import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, Clock3, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, Ruler, Search, Settings2, Share2, Shield, Store, Tag, Trash2, User } from 'lucide-react'
+import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, Clock3, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, Ruler, Search, Settings2, Share2, Shield, Star, Store, Tag, Trash2, User } from 'lucide-react'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/700.css'
 import '@fontsource/inter/800.css'
@@ -847,6 +847,7 @@ function App() {
   const [listingRenewalConfirmation, setListingRenewalConfirmation] = useState(null)
   const [listingRenewalConfirming, setListingRenewalConfirming] = useState(false)
   const [listingPaymentDialog, setListingPaymentDialog] = useState(null)
+  const [featuredCheckoutDialog, setFeaturedCheckoutDialog] = useState(null)
   const [professionalDirectory, setProfessionalDirectory] = useState({
     status: supabase ? 'idle' : 'error',
     profiles: [],
@@ -1292,11 +1293,12 @@ function App() {
           .eq('status', 'aprovado')
           .eq('destaque_home', true)
           .order('ordem_destaque', { ascending: true })
+          .limit(20)
 
         if (error) throw error
         if (!mounted) return
 
-        setFeaturedListings((data || []).filter((item) => isListingPubliclyAvailable(item)).map((item) => ({
+        setFeaturedListings((data || []).filter((item) => isListingPubliclyAvailable(item)).slice(0, 20).map((item) => ({
           ...item,
           coordinates: [item.latitude, item.longitude],
           location: `${item.neighborhood}, ${item.city || 'Ipuã-SP'}`,
@@ -1922,6 +1924,7 @@ function App() {
       const secondOrder = Number.parseInt(second.ordem_destaque, 10) || Number.MAX_SAFE_INTEGER
       return firstOrder - secondOrder || String(first.id).localeCompare(String(second.id))
     })
+    .slice(0, 20)
   const activeHeroListing = heroCarouselListings[heroSlideIndex % Math.max(heroCarouselListings.length, 1)]
   const heroSwipe = useSwipeNavigation((direction) => {
     if (heroCarouselListings.length < 2) return
@@ -3004,6 +3007,135 @@ function App() {
     setListingPaymentDialog(listing)
   }
 
+  const startFeaturedListingCheckout = async (listing) => {
+    if (!supabase || !authUser) {
+      setFeaturedCheckoutDialog({ listing, status: 'error', error: 'Entre na sua conta antes de comprar um destaque.' })
+      return
+    }
+
+    setFeaturedCheckoutDialog({ listing, status: 'loading', error: '' })
+    try {
+      const { data, error } = await supabase.functions.invoke('featured-listing-checkout', {
+        body: { listingId: listing.id },
+      })
+      if (error) throw error
+      if (!data?.checkout_url || !data?.transaction_id) {
+        throw new Error(data?.error || 'O checkout não retornou os dados esperados.')
+      }
+      setFeaturedCheckoutDialog({
+        listing,
+        status: 'ready',
+        checkoutUrl: data.checkout_url,
+        transactionId: data.transaction_id,
+        error: '',
+      })
+    } catch (error) {
+      console.error('Falha ao iniciar a compra de destaque avulso:', error)
+      setFeaturedCheckoutDialog({
+        listing,
+        status: 'error',
+        error: error.message || 'Não foi possível iniciar o pagamento. Tente novamente.',
+      })
+    }
+  }
+
+  const activatePlanFeaturedListing = async (listing) => {
+    if (!supabase || !authUser) {
+      setListingValidityMessage({ text: 'Entre na sua conta antes de usar um destaque do plano.', error: true })
+      return
+    }
+
+    setOpenListingActionId(null)
+    setListingValidityMessage({ text: '', error: false })
+    try {
+      const { data, error } = await supabase.rpc('request_plan_featured_listing', {
+        target_listing_id: listing.id,
+      })
+      if (error) throw error
+      const row = Array.isArray(data) ? data[0] : data
+      if (!row?.id) throw new Error('A solicitação não retornou o anúncio atualizado.')
+      const updatedListing = {
+        ...row,
+        coordinates: [row.latitude, row.longitude],
+        location: `${row.neighborhood}, ${row.city || 'Ipuã-SP'}`,
+        area: formatArea(row.area),
+        parking_spaces: Number(row.parking_spaces ?? row.garages) || 0,
+        owner: row.user_id === authUser.id,
+      }
+      setUserListings((current) => current.map((item) => String(item.id) === String(row.id) ? updatedListing : item))
+      setPublishedListings((current) => current.map((item) => String(item.id) === String(row.id) ? updatedListing : item))
+      setFeaturedListings((current) => {
+        const remaining = current.filter((item) => String(item.id) !== String(row.id))
+        return updatedListing.destaque_home ? [...remaining, updatedListing] : remaining
+      })
+      setListingValidityMessage({
+        text: updatedListing.destaque_fila_em
+          ? 'Seu destaque do plano entrou na fila. A validade de 7 dias começa quando houver uma vaga na vitrine.'
+          : 'Destaque do plano ativado por até 7 dias.',
+        error: false,
+      })
+    } catch (error) {
+      console.error('Falha ao ativar destaque incluído no plano:', error)
+      setListingValidityMessage({
+        text: `Não foi possível ativar o destaque do plano. ${error.message || 'Tente novamente.'}`,
+        error: true,
+      })
+    }
+  }
+
+  const verifyFeaturedListingPayment = async () => {
+    if (!supabase || !authUser || !featuredCheckoutDialog?.transactionId) return
+    setFeaturedCheckoutDialog((current) => ({ ...current, checking: true, error: '' }))
+    try {
+      const { data: transaction, error: transactionError } = await supabase
+        .from('billing_transactions')
+        .select('status')
+        .eq('id', featuredCheckoutDialog.transactionId)
+        .eq('user_id', authUser.id)
+        .eq('transaction_type', 'featured_listing')
+        .maybeSingle()
+      if (transactionError) throw transactionError
+      if (transaction?.status !== 'pago') {
+        setFeaturedCheckoutDialog((current) => ({
+          ...current,
+          checking: false,
+          error: 'O pagamento ainda não foi confirmado. Aguarde alguns instantes e verifique novamente.',
+        }))
+        return
+      }
+
+      const { data: listing, error: listingError } = await supabase
+        .from('listings')
+        .select('*')
+        .eq('id', featuredCheckoutDialog.listing.id)
+        .eq('user_id', authUser.id)
+        .single()
+      if (listingError) throw listingError
+      const updatedListing = {
+        ...listing,
+        coordinates: [listing.latitude, listing.longitude],
+        location: `${listing.neighborhood}, ${listing.city || 'Ipuã-SP'}`,
+        area: formatArea(listing.area),
+        parking_spaces: Number(listing.parking_spaces ?? listing.garages) || 0,
+        owner: true,
+      }
+      setUserListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
+      setPublishedListings((current) => current.map((item) => String(item.id) === String(listing.id) ? updatedListing : item))
+      setFeaturedListings((current) => {
+        const remaining = current.filter((item) => String(item.id) !== String(listing.id))
+        return updatedListing.destaque_home ? [...remaining, updatedListing] : remaining
+      })
+      setFeaturedCheckoutDialog((current) => ({ ...current, listing: updatedListing, checking: false, status: 'paid', error: '' }))
+    } catch (error) {
+      console.error('Falha ao verificar a compra de destaque avulso:', error)
+      setFeaturedCheckoutDialog((current) => ({
+        ...current,
+        checking: false,
+        error: error.message || 'Não foi possível verificar o pagamento.',
+      }))
+    }
+  }
+
   const loadIndividualListingCardConfig = async (listing) => {
     if (!supabase || !authUser) throw new Error('Entre na sua conta antes de iniciar o pagamento.')
     return startIndividualListingCheckout(
@@ -3149,6 +3281,13 @@ function App() {
         delete next[listing.id]
         return next
       })
+      if (draft.destaqueHome && !updatedListing.destaque_home && updatedListing.destaque_fila_em) {
+        setModerationMessage(`“${updatedListing.title}” entrou na fila de destaques. Os 7 dias começam quando houver uma vaga na vitrine.`)
+      } else {
+        setModerationMessage(draft.destaqueHome
+          ? `“${updatedListing.title}” está em destaque.`
+          : `O destaque de “${updatedListing.title}” foi removido.`)
+      }
     } catch (error) {
       const missingFeaturedColumns = /(destaque_home|ordem_destaque)/i.test(error.message || '')
       setModerationMessage(missingFeaturedColumns
@@ -3614,6 +3753,10 @@ function App() {
   const isStandardAccount = ['pessoa_fisica', 'corretor'].includes(accountUserType)
   const isCompanyAccount = accountUserType === 'imobiliaria'
   const isPublicProfessionalAccount = ['corretor', 'imobiliaria'].includes(accountUserType)
+  const activeProfessionalPlan = professionalPlans.find((plan) => plan.id === professionalSubscription?.plan_id)
+  const canUsePlanFeaturedListing = isPublicProfessionalAccount
+    && professionalSubscription?.status === 'active'
+    && Number(activeProfessionalPlan?.featured_listing_limit) > 0
   const accountPane = isPublicProfessionalAccount
     && new URLSearchParams(currentSearch).get('secao') === 'assinaturas'
     ? 'subscriptions'
@@ -5659,6 +5802,12 @@ function App() {
                         const daysRemaining = getIndividualListingDaysRemaining(item, listingValidityNow)
                         const canRenewIndividualListing = Boolean(item.individual_validity_started_at)
                           && ['published', 'expired', 'paused'].includes(statusKey)
+                        const featuredExpiryLabel = item.destaque_expira_em && !Number.isNaN(new Date(item.destaque_expira_em).getTime())
+                          ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(item.destaque_expira_em))
+                          : ''
+                        const featuredDaysRemaining = item.destaque_expira_em
+                          ? Math.max(0, Math.ceil((new Date(item.destaque_expira_em).getTime() - listingValidityNow) / 86400000))
+                          : null
                         return (
                           <article key={item.id} className="account-dashboard-card standard-listing-card">
                             <StandardListingGallery listing={item} purpose={purpose} />
@@ -5666,6 +5815,8 @@ function App() {
                               <h3>{item.title}</h3>
                               <p className="standard-listing-location"><MapPin size={16} strokeWidth={2.2} aria-hidden="true" />{item.location || getListingLocation(item)}</p>
                               <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
+                              {item.destaque_home && <p className="featured-listing-status"><Check size={16} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · ${featuredDaysRemaining} ${featuredDaysRemaining === 1 ? 'dia restante' : 'dias restantes'} (até ${featuredExpiryLabel})` : ''}</p>}
+                              {!item.destaque_home && item.destaque_fila_em && <p className="featured-listing-status queued"><Clock3 size={16} aria-hidden="true" />Destaque na fila; os 7 dias começam quando entrar na vitrine.</p>}
                               <div className="standard-listing-features" aria-label="Características do imóvel">
                                 {Number(item.bedrooms) > 0 && (
                                   <span aria-label={`${item.bedrooms} ${Number(item.bedrooms) === 1 ? 'quarto' : 'quartos'}`}>
@@ -5728,6 +5879,16 @@ function App() {
                               </div>
                             </div>
                             <div className="standard-listing-actions">
+                              {!isAdmin && listingApproved && !item.destaque_home && !item.destaque_fila_em && (
+                                <>
+                                  {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => activatePlanFeaturedListing(item)}>
+                                    <Star size={16} aria-hidden="true" />Usar destaque do plano
+                                  </button>}
+                                  <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
+                                    <Star size={16} aria-hidden="true" />Comprar destaque · R$ 19,90
+                                  </button>
+                                </>
+                              )}
                               {isAdmin && (
                                 <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
                                   <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
@@ -5771,6 +5932,7 @@ function App() {
                                   </button>
                                 </form>
                               )}
+                              {isAdmin && item.destaque_fila_em && <button type="button" className="standard-listing-view" disabled={featuredSavingId === item.id} onClick={() => saveFeaturedListing(null, item, { destaqueHome: false, ordemDestaque: '' })}>Remover da fila de destaque</button>}
                               {statusKey === 'published' && <button type="button" className="standard-listing-view" onClick={() => navigateToPath(getListingDetailUrl(item))}><ExternalLink size={16} strokeWidth={2.2} aria-hidden="true" />Ver anúncio</button>}
                               {accountUserType === 'pessoa_fisica' && paymentPending && (
                                 <button type="button" className="standard-listing-view" aria-haspopup="dialog" onClick={(event) => {
@@ -5985,6 +6147,12 @@ function App() {
                     destaqueHome: item.destaque_home === true,
                     ordemDestaque: item.ordem_destaque == null ? '' : String(item.ordem_destaque),
                   }
+                  const featuredExpiryLabel = item.destaque_expira_em && !Number.isNaN(new Date(item.destaque_expira_em).getTime())
+                    ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(item.destaque_expira_em))
+                    : ''
+                  const featuredDaysRemaining = item.destaque_expira_em
+                    ? Math.max(0, Math.ceil((new Date(item.destaque_expira_em).getTime() - listingValidityNow) / 86400000))
+                    : null
                   const updateFeaturedDraft = (updates) => {
                     setFeaturedDrafts((current) => ({
                       ...current,
@@ -6014,9 +6182,21 @@ function App() {
                         </div>
                         <p className="account-card-views"><span aria-hidden="true">◉</span> Visualizações <strong>{Number(item.visualizacoes) || 0}</strong></p>
                         <p className="account-card-whatsapp"><span className="whatsapp-icon-card compact" aria-hidden="true"><WhatsAppIcon size={20} /></span> Cliques WhatsApp <strong>{Number(item.whatsapp_clicks) || 0}</strong></p>
+                        {item.destaque_home && <p className="featured-listing-status"><Check size={16} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · ${featuredDaysRemaining} ${featuredDaysRemaining === 1 ? 'dia restante' : 'dias restantes'} (até ${featuredExpiryLabel})` : ''}</p>}
+                        {!item.destaque_home && item.destaque_fila_em && <p className="featured-listing-status queued"><Clock3 size={16} aria-hidden="true" />Destaque na fila; os 7 dias começam quando entrar na vitrine.</p>}
                         {statusKey === 'rejected' && <div className="account-rejection-reason"><strong>Motivo da reprovação</strong><p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p></div>}
                       </div>
                       <div className="account-card-actions">
+                        {!isAdmin && statusKey === 'published' && !item.destaque_home && !item.destaque_fila_em && (
+                          <>
+                            {canUsePlanFeaturedListing && <button type="button" className="featured-listing-purchase" onClick={() => activatePlanFeaturedListing(item)}>
+                              <Star size={16} aria-hidden="true" />Usar destaque do plano
+                            </button>}
+                            <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
+                              <Star size={16} aria-hidden="true" />Comprar destaque · R$ 19,90
+                            </button>
+                          </>
+                        )}
                         {isAdmin && (
                           <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
                             <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
@@ -6060,6 +6240,7 @@ function App() {
                             </button>
                           </form>
                         )}
+                        {isAdmin && item.destaque_fila_em && <button type="button" disabled={featuredSavingId === item.id} onClick={() => saveFeaturedListing(null, item, { destaqueHome: false, ordemDestaque: '' })}>Remover da fila de destaque</button>}
                         {reviewable ? (
                           <div className="admin-review-actions">
                             <button type="button" className="approve-listing-button" onClick={() => approveListing(item)}>✓ Aprovar</button>
@@ -6854,6 +7035,43 @@ function App() {
           cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
           email={authUser?.email || ''}
         />,
+        document.body,
+      ) : null}
+      {featuredCheckoutDialog ? createPortal(
+        <div className="featured-checkout-overlay" role="presentation">
+          <section className="featured-checkout-dialog" role="dialog" aria-modal="true" aria-labelledby="featured-checkout-title">
+            <button type="button" className="featured-checkout-close" aria-label="Fechar" onClick={() => setFeaturedCheckoutDialog(null)}>×</button>
+            <div className="featured-checkout-icon"><Star size={24} aria-hidden="true" /></div>
+            <h2 id="featured-checkout-title">{featuredCheckoutDialog.status === 'paid' ? 'Pagamento confirmado' : 'Destaque avulso'}</h2>
+            <p className="featured-checkout-listing-title">{featuredCheckoutDialog.listing?.title}</p>
+            {featuredCheckoutDialog.status === 'loading' && <p>Preparando o checkout seguro do Mercado Pago…</p>}
+            {featuredCheckoutDialog.status === 'error' && <p className="featured-checkout-error" role="alert">{featuredCheckoutDialog.error}</p>}
+            {featuredCheckoutDialog.status === 'ready' && (
+              <>
+                <p>O destaque custa <strong>R$ 19,90</strong> e o checkout do Mercado Pago permite pagar com Pix ou cartão. Os 7 dias começam quando o anúncio entrar na vitrine.</p>
+                <a className="featured-checkout-primary" href={featuredCheckoutDialog.checkoutUrl} target="_blank" rel="noopener noreferrer">
+                  Ir para o Mercado Pago <ExternalLink size={16} aria-hidden="true" />
+                </a>
+                <button type="button" className="featured-checkout-secondary" disabled={featuredCheckoutDialog.checking} onClick={verifyFeaturedListingPayment}>
+                  {featuredCheckoutDialog.checking ? 'Verificando…' : 'Já paguei · verificar status'}
+                </button>
+              </>
+            )}
+            {featuredCheckoutDialog.status === 'paid' && (
+              <>
+                <p>O pagamento foi reconhecido pelo Mercado Pago.</p>
+                {featuredCheckoutDialog.listing?.destaque_home
+                  ? <p className="featured-checkout-success"><Check size={17} aria-hidden="true" />Seu anúncio está em destaque. Os 7 dias já começaram.</p>
+                  : <p className="featured-checkout-success queued"><Clock3 size={17} aria-hidden="true" />Seu anúncio entrou na fila. A validade começa quando houver uma vaga na vitrine.</p>}
+                <button type="button" className="featured-checkout-primary" onClick={() => setFeaturedCheckoutDialog(null)}>Concluir</button>
+              </>
+            )}
+            {featuredCheckoutDialog.error && featuredCheckoutDialog.status !== 'error' && <p className="featured-checkout-error" role="alert">{featuredCheckoutDialog.error}</p>}
+            {featuredCheckoutDialog.status === 'error' && (
+              <button type="button" className="featured-checkout-secondary" onClick={() => startFeaturedListingCheckout(featuredCheckoutDialog.listing)}>Tentar novamente</button>
+            )}
+          </section>
+        </div>,
         document.body,
       ) : null}
       {professionalPaymentPlan ? createPortal(

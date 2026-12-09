@@ -139,7 +139,11 @@ export default function ProfessionalSubscriptionPanel({
   const pendingPlan = plans.find((plan) => plan.id === subscription?.pending_plan_id)
   const displayPlan = activePlan || pendingPlan
   const activeListingCount = listings.filter(isActiveListing).length
-  const featuredCount = listings.filter((listing) => isActiveListing(listing) && listing.destaque_home).length
+  const featuredCount = listings.filter((listing) => (
+    isActiveListing(listing)
+    && listing.destaque_origem === 'plano'
+    && (listing.destaque_home || listing.destaque_fila_em)
+  )).length
   const endDate = subscription?.current_period_ends_at
   const daysRemaining = endDate
     ? Math.max(0, Math.ceil((new Date(endDate).getTime() - now) / 86400000))

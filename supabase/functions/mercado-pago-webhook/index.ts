@@ -169,6 +169,8 @@ Deno.serve(async (request) => {
     ? transaction.amount_cents
     : ['individual_listing', 'individual_reactivation'].includes(transaction?.transaction_type || '')
       ? 490
+      : transaction?.transaction_type === 'featured_listing'
+        ? 1990
       : null
   if (!transaction
     || expectedAmountCents === null
