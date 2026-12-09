@@ -3032,10 +3032,21 @@ function App() {
       })
     } catch (error) {
       console.error('Falha ao iniciar a compra de destaque avulso:', error)
+      const errorResponse = error?.context && typeof error.context.clone === 'function'
+        ? error.context.clone()
+        : null
+      const errorBody = errorResponse
+        ? await errorResponse.json().catch(() => null)
+        : null
+      const serverMessage = typeof errorBody?.error === 'string'
+        ? errorBody.error
+        : typeof errorBody?.message === 'string'
+          ? errorBody.message
+          : ''
       setFeaturedCheckoutDialog({
         listing,
         status: 'error',
-        error: error.message || 'Não foi possível iniciar o pagamento. Tente novamente.',
+        error: serverMessage || error.message || 'Não foi possível iniciar o pagamento. Tente novamente.',
       })
     }
   }
