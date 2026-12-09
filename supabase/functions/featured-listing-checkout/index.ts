@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const PRICE_CENTS = 1990
-const CONFIGURATION_VERSION = 'featured-listing-v1'
+const CONFIGURATION_VERSION = 'featured-listing-v2'
 
 const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -153,15 +153,16 @@ Deno.serve(async (request) => {
   )) || !paymentMethods.some((method: Record<string, unknown>) => method.payment_type_id === 'credit_card')) {
     return respond({ error: 'Pix e cartão de crédito precisam estar habilitados na conta Mercado Pago.' }, 409)
   }
-  const excludedPaymentTypes = [...new Set(
+  const excludedPaymentTypeIds = new Set(
     paymentMethods
       .map((method: Record<string, unknown>) => method.payment_type_id)
       .filter((type: unknown): type is string => (
         typeof type === 'string'
-        && !['bank_transfer', 'credit_card'].includes(type)
+        && !['bank_transfer', 'credit_card', 'account_money'].includes(type)
       )),
-  )].map((id) => ({ id }))
-  excludedPaymentTypes.push({ id: 'account_money' })
+  )
+  excludedPaymentTypeIds.add('account_money')
+  const excludedPaymentTypes = [...excludedPaymentTypeIds].map((id) => ({ id }))
   const preferenceBody = {
     items: [{
       id: transaction.id,
@@ -206,12 +207,29 @@ Deno.serve(async (request) => {
   }
   const preference = await preferenceResponse.json().catch(() => null)
   if (!preferenceResponse.ok) {
+    const preferenceCauses = Array.isArray(preference?.cause)
+      ? preference.cause.map((cause: Record<string, unknown>) => ({
+        code: cause.code,
+        description: cause.description,
+      }))
+      : []
     console.error(
       'Mercado Pago recusou a preferência de destaque:',
       preferenceResponse.status,
       preference?.message || '',
+      preferenceCauses,
     )
-    return respond({ error: 'O Mercado Pago não conseguiu iniciar o pagamento. Tente novamente.' }, 502)
+    const causeDescription = preferenceCauses
+      .map((cause: { description?: unknown }) => typeof cause.description === 'string' ? cause.description : '')
+      .filter(Boolean)
+      .join(' ')
+    const providerMessage = typeof preference?.message === 'string' ? preference.message : ''
+    const detail = causeDescription || providerMessage
+    return respond({
+      error: detail
+        ? `O Mercado Pago recusou a criação do checkout: ${detail}`
+        : 'O Mercado Pago não conseguiu iniciar o pagamento. Tente novamente.',
+    }, 502)
   }
 
   const checkoutUrl = mode === 'test'
