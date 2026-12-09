@@ -141,7 +141,7 @@ export default function ProfessionalSubscriptionPanel({
   const activeListingCount = listings.filter(isActiveListing).length
   const featuredCount = listings.filter((listing) => (
     isActiveListing(listing)
-    && listing.destaque_origem === 'plano'
+    && listing.destaque_origem === 'plan'
     && (listing.destaque_home || listing.destaque_fila_em)
   )).length
   const endDate = subscription?.current_period_ends_at
