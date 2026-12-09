@@ -20,6 +20,58 @@ const isValidUuid = (value: unknown): value is string => (
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 )
 
+const isExpiredPreference = (preference: Record<string, unknown>) => {
+  const expirationDate = Date.parse(String(preference.expiration_date_to || ''))
+  return preference.expires === true
+    && Number.isFinite(expirationDate)
+    && expirationDate <= Date.now()
+}
+
+const legacyPreferenceMatchesTransaction = (
+  preference: Record<string, unknown>,
+  preferenceId: string,
+  transactionId: string,
+  expectedCollectorId: string,
+) => {
+  const metadata = preference.metadata && typeof preference.metadata === 'object'
+    ? preference.metadata as Record<string, unknown>
+    : {}
+  const items = Array.isArray(preference.items) ? preference.items : []
+  return String(preference.id) === preferenceId
+    && preference.external_reference === transactionId
+    && (metadata.billing_transaction_id === undefined
+      || metadata.billing_transaction_id === null
+      || metadata.billing_transaction_id === transactionId)
+    && (!expectedCollectorId || String(preference.collector_id) === expectedCollectorId)
+    && items.some((item: Record<string, unknown>) => (
+      item.id === transactionId
+      && item.currency_id === 'BRL'
+      && item.quantity === 1
+      && Math.round(Number(item.unit_price) * 100) === PRICE_CENTS
+    ))
+}
+
+const legacyPaymentMismatch = (
+  payment: Record<string, unknown>,
+  transactionId: string,
+  preferenceId: string,
+  mode: string,
+  expectedCollectorId: string,
+) => {
+  if (!/^\d+$/.test(String(payment.id))) return 'Identificador de pagamento inválido.'
+  if (payment.external_reference !== transactionId || String(payment.preference_id) !== preferenceId) {
+    return 'O pagamento encontrado não corresponde ao checkout anterior deste anúncio.'
+  }
+  if (payment.currency_id !== 'BRL' || Math.round(Number(payment.transaction_amount) * 100) !== PRICE_CENTS) {
+    return 'O valor do checkout anterior não corresponde ao destaque de R$ 19,90.'
+  }
+  if (payment.live_mode !== (mode === 'production')) return 'O checkout anterior pertence a outro ambiente do Mercado Pago.'
+  if (expectedCollectorId && String(payment.collector_id) !== expectedCollectorId) {
+    return 'O checkout anterior pertence a outra conta do Mercado Pago.'
+  }
+  return null
+}
+
 const isAllowedCheckoutUrl = (value: string) => {
   try {
     const url = new URL(value)
@@ -174,7 +226,7 @@ Deno.serve(async (request) => {
       error: createError?.message || 'Não foi possível iniciar a cobrança deste anúncio.',
     }, createError?.code === '23514' ? 409 : 500)
   }
-  const metadata = transaction.metadata && typeof transaction.metadata === 'object'
+  let metadata = transaction.metadata && typeof transaction.metadata === 'object'
     ? transaction.metadata as Record<string, unknown>
     : {}
   if (transaction.transaction_type !== 'featured_listing'
@@ -189,12 +241,256 @@ Deno.serve(async (request) => {
   }
 
   const legacyCheckoutUrl = typeof metadata.checkout_url === 'string' ? metadata.checkout_url : ''
-  if (typeof metadata.provider_preference_id === 'string' && isAllowedCheckoutUrl(legacyCheckoutUrl)) {
+  const legacyPreferenceId = typeof metadata.provider_preference_id === 'string'
+    ? metadata.provider_preference_id
+    : ''
+  if (legacyPreferenceId && paymentMethod !== 'pix') {
+    if (!isAllowedCheckoutUrl(legacyCheckoutUrl)) {
+      return respond({ error: 'O checkout anterior não possui um link válido. Tente novamente ou entre em contato com o suporte.' }, 409)
+    }
     return respond({
       status: 'legacy_pending',
       checkout_url: legacyCheckoutUrl,
       transaction_id: transaction.id,
     })
+  }
+
+  if (legacyPreferenceId && paymentMethod === 'pix') {
+    if (!/^[a-z0-9-]{1,128}$/i.test(legacyPreferenceId)) {
+      return respond({ error: 'A cobrança anterior possui uma referência inválida e não pode ser substituída com segurança.' }, 409)
+    }
+
+    const expectedCollectorId = Deno.env.get('MERCADO_PAGO_COLLECTOR_ID')?.trim() || ''
+    const inspectLegacyPayments = async () => {
+      const searchUrl = new URL('https://api.mercadopago.com/v1/payments/search')
+      searchUrl.searchParams.set('external_reference', transaction.id)
+      searchUrl.searchParams.set('limit', '100')
+      searchUrl.searchParams.set('sort', 'date_created')
+      searchUrl.searchParams.set('criteria', 'desc')
+      let response: Response
+      try {
+        response = await fetch(searchUrl, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        })
+      } catch (error) {
+        console.error('Falha ao consultar pagamentos do checkout anterior de destaque:', error)
+        return { status: 'provider_error' as const }
+      }
+      if (!response.ok) return { status: 'provider_error' as const }
+
+      const payload = await response.json().catch(() => null)
+      const payments = Array.isArray(payload?.results) ? payload.results as Record<string, unknown>[] : null
+      const total = Number(payload?.paging?.total)
+      if (!payments || !Number.isSafeInteger(total) || total !== payments.length) {
+        return { status: 'incomplete_results' as const }
+      }
+
+      let approvedPayment: Record<string, unknown> | null = null
+      const activePayments: Record<string, unknown>[] = []
+      for (const payment of payments) {
+        const mismatch = legacyPaymentMismatch(
+          payment,
+          transaction.id,
+          legacyPreferenceId,
+          mode || '',
+          expectedCollectorId,
+        )
+        if (mismatch) return { status: 'mismatched_payment' as const, reason: mismatch }
+        if (payment.status === 'approved') {
+          if (approvedPayment) return { status: 'multiple_approved_payments' as const }
+          approvedPayment = payment
+        } else if (['pending', 'in_process', 'authorized', 'in_mediation'].includes(String(payment.status))) {
+          activePayments.push(payment)
+        } else if (!['cancelled', 'canceled', 'rejected'].includes(String(payment.status))) {
+          return { status: 'unknown_payment_status' as const }
+        }
+      }
+      if (approvedPayment) return { status: 'approved' as const, payment: approvedPayment }
+      return activePayments.length
+        ? { status: 'active_payments' as const, payments: activePayments }
+        : { status: 'no_active_payments' as const }
+    }
+
+    const expireLegacyPreference = async () => {
+      const preferenceUrl = `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(legacyPreferenceId)}`
+      let response: Response
+      try {
+        response = await fetch(preferenceUrl, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        })
+      } catch (error) {
+        console.error('Falha ao consultar a preferência antiga de destaque:', error)
+        return false
+      }
+      if (!response.ok) return false
+      let preference = await response.json().catch(() => null)
+      if (!preference || !legacyPreferenceMatchesTransaction(
+        preference,
+        legacyPreferenceId,
+        transaction.id,
+        expectedCollectorId,
+      )) return false
+
+      if (!isExpiredPreference(preference)) {
+        const now = Date.now()
+        try {
+          response = await fetch(preferenceUrl, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              expires: true,
+              expiration_date_from: new Date(now - 60_000).toISOString(),
+              expiration_date_to: new Date(now - 1_000).toISOString(),
+            }),
+          })
+        } catch (error) {
+          console.error('Falha ao expirar a preferência antiga de destaque:', error)
+          return false
+        }
+        if (!response.ok) return false
+        try {
+          response = await fetch(preferenceUrl, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          })
+        } catch (error) {
+          console.error('Falha ao confirmar a expiração da preferência antiga de destaque:', error)
+          return false
+        }
+        if (!response.ok) return false
+        preference = await response.json().catch(() => null)
+      }
+
+      return Boolean(preference
+        && legacyPreferenceMatchesTransaction(
+          preference,
+          legacyPreferenceId,
+          transaction.id,
+          expectedCollectorId,
+        )
+        && isExpiredPreference(preference))
+    }
+
+    const confirmLegacyPayment = async (payment: Record<string, unknown>) => {
+      const selectedPaymentMethod = payment.payment_method_id === 'pix'
+        ? 'pix'
+        : payment.payment_type_id === 'credit_card'
+          ? 'credit_card'
+          : ''
+      if (!selectedPaymentMethod) {
+        return respond({ error: 'O checkout anterior já foi pago por um meio que exige conferência manual. Não foi gerado outro Pix.' }, 409)
+      }
+      const { error: confirmationError } = await serviceClient.rpc('confirm_listing_billing_transaction', {
+        target_transaction_id: transaction.id,
+        external_payment_id: String(payment.id),
+        selected_payment_method: selectedPaymentMethod,
+      })
+      if (confirmationError) {
+        console.error('Falha ao confirmar o pagamento encontrado no checkout anterior de destaque:', confirmationError.message)
+        return respond({ error: 'O pagamento anterior foi identificado, mas não foi possível atualizar o anúncio.' }, 500)
+      }
+      await expireLegacyPreference()
+      return respond({ status: 'paid', transaction_id: transaction.id })
+    }
+
+    const initialLegacyPayments = await inspectLegacyPayments()
+    if (initialLegacyPayments.status === 'approved') {
+      return await confirmLegacyPayment(initialLegacyPayments.payment)
+    }
+    if (initialLegacyPayments.status !== 'no_active_payments'
+      && initialLegacyPayments.status !== 'active_payments') {
+      console.error('Não foi possível verificar com segurança o checkout anterior de destaque:', initialLegacyPayments.status)
+      return respond({
+        error: initialLegacyPayments.status === 'mismatched_payment'
+          ? initialLegacyPayments.reason
+          : 'Não foi possível verificar a cobrança anterior. Tente novamente; nenhum novo Pix foi criado.',
+      }, 409)
+    }
+
+    if (!await expireLegacyPreference()) {
+      return respond({ error: 'Não foi possível encerrar o checkout anterior no Mercado Pago. Tente novamente; nenhum novo Pix foi criado.' }, 409)
+    }
+
+    if (initialLegacyPayments.status === 'active_payments') {
+      for (const payment of initialLegacyPayments.payments) {
+        let cancellationResponse: Response
+        try {
+          cancellationResponse = await fetch(
+            `https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(payment.id))}`,
+            {
+              method: 'PUT',
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+                'X-Idempotency-Key': crypto.randomUUID(),
+              },
+              body: JSON.stringify({ status: 'cancelled' }),
+            },
+          )
+        } catch (error) {
+          console.error('Falha ao cancelar pagamento ativo do checkout anterior:', error)
+          return respond({ error: 'Não foi possível cancelar a cobrança anterior no Mercado Pago. Tente novamente; nenhum novo Pix foi criado.' }, 502)
+        }
+        if (!cancellationResponse.ok) {
+          return respond({ error: 'O Mercado Pago ainda não encerrou a cobrança anterior. Tente novamente; nenhum novo Pix foi criado.' }, 409)
+        }
+        const cancelledPayment = await cancellationResponse.json().catch(() => null)
+        if (!['cancelled', 'canceled'].includes(String(cancelledPayment?.status))) {
+          return respond({ error: 'O pagamento anterior ainda pode ser confirmado. Aguarde antes de gerar outro Pix.' }, 409)
+        }
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 5000))
+    const finalLegacyPayments = await inspectLegacyPayments()
+    if (finalLegacyPayments.status === 'approved') {
+      return await confirmLegacyPayment(finalLegacyPayments.payment)
+    }
+    if (finalLegacyPayments.status !== 'no_active_payments') {
+      console.error('A cobrança anterior permanece ativa ou não pôde ser conferida:', finalLegacyPayments.status)
+      return respond({ error: 'A cobrança anterior ainda não foi encerrada com segurança. Tente novamente; nenhum novo Pix foi criado.' }, 409)
+    }
+
+    const { data: released, error: releaseError } = await serviceClient.rpc(
+      'release_featured_listing_legacy_checkout',
+      {
+        target_transaction_id: transaction.id,
+        target_listing_id: listingId,
+        target_preference_id: legacyPreferenceId,
+      },
+    )
+    if (releaseError) {
+      console.error('Falha ao liberar a cobrança antiga de destaque:', releaseError.message)
+      return respond({
+        error: /release_featured_listing_legacy_checkout|schema cache|function .* does not exist/i.test(releaseError.message)
+          ? 'O Supabase ainda não tem a migração de troca segura do checkout antigo. Aplique supabase/migrations/20261227_featured_legacy_pix_checkout.sql e tente novamente.'
+          : 'O checkout anterior foi encerrado, mas não foi possível liberar a cobrança para gerar Pix. Tente novamente.',
+      }, 500)
+    }
+    if (released !== true) {
+      const { data: latestTransaction, error: latestTransactionError } = await serviceClient
+        .from('billing_transactions')
+        .select('status')
+        .eq('id', transaction.id)
+        .maybeSingle()
+      if (latestTransactionError) {
+        console.error('Falha ao conferir o estado da cobrança após a troca do checkout:', latestTransactionError.message)
+        return respond({ error: 'Não foi possível confirmar o estado da cobrança anterior. Tente novamente.' }, 500)
+      }
+      if (latestTransaction?.status === 'pago') {
+        return respond({ status: 'paid', transaction_id: transaction.id })
+      }
+      return respond({ error: 'A cobrança anterior mudou de estado e não pôde ser substituída com segurança.' }, 409)
+    }
+
+    for (const key of [
+      'provider_preference_id',
+      'checkout_url',
+      'checkout_configuration_version',
+      'requested_payment_method',
+    ]) delete metadata[key]
   }
 
   if (paymentMethod === 'credit_card' && action === 'card_config') {
