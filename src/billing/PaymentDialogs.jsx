@@ -589,7 +589,7 @@ export function IndividualListingPaymentDialog({
 
         {isFeaturedPurchase && !paymentConfirmed && (
           <p className="listing-payment-integration-note">
-            Pague com Pix ou cartão. Os até 7 dias começam quando o anúncio entrar na vitrine; se as 20 vagas estiverem ocupadas, ele entra na fila automaticamente.
+            Pague com Pix ou cartão. Os 7 dias de destaque começam assim que o anúncio entra na vitrine — se as 20 vagas estiverem ocupadas, ele vai para a fila automaticamente.
           </p>
         )}
 
