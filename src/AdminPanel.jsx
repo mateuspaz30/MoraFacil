@@ -443,6 +443,7 @@ export default function AdminPanel({
   const [previewListing, setPreviewListing] = useState(null)
   const [previewUser, setPreviewUser] = useState(null)
   const [selectedPlanByUser, setSelectedPlanByUser] = useState({})
+  const [selectedBillingPeriodByUser, setSelectedBillingPeriodByUser] = useState({})
   const [billingPlanDrafts, setBillingPlanDrafts] = useState({})
   const [featuredScheduleDrafts, setFeaturedScheduleDrafts] = useState({})
   const [featuredDurationDrafts, setFeaturedDurationDrafts] = useState({})
@@ -806,6 +807,7 @@ export default function AdminPanel({
                 const assignedPlan = billingPlans.find((plan) => plan.id === subscription?.plan_id)
                 const eligiblePlans = billingPlans.filter((plan) => plan.account_type === user.userType && plan.active)
                 const selectedPlanId = selectedPlanByUser[user.id] ?? subscription?.pending_plan_id ?? subscription?.plan_id ?? ''
+                const selectedBillingPeriod = selectedBillingPeriodByUser[user.id] ?? 'monthly'
                 const selectedPlan = eligiblePlans.find((plan) => plan.id === selectedPlanId)
                 const displayName = user.name || 'Não informado'
                 const initials = (user.name || user.email || '?')
@@ -843,6 +845,18 @@ export default function AdminPanel({
                             <option value="">Selecione um plano</option>
                             {eligiblePlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.plan_code || plan.id} · {plan.name} · {planKindLabel(plan.plan_kind)} · até {plan.active_listing_limit} anúncios</option>)}
                           </select>
+                          <label htmlFor={`admin-user-period-${user.id}`}>Periodicidade:</label>
+                          <select
+                            id={`admin-user-period-${user.id}`}
+                            aria-label={`Periodicidade do plano de ${displayName}`}
+                            value={selectedBillingPeriod}
+                            onChange={(event) => setSelectedBillingPeriodByUser((current) => ({ ...current, [user.id]: event.target.value }))}
+                            disabled={billingLoading || billingSavingId === user.id}
+                          >
+                            <option value="monthly">Mensal</option>
+                            <option value="quarterly">Trimestral</option>
+                            <option value="annual">Anual</option>
+                          </select>
                         </div>
                         <div className="admin-user-plan-details">
                           <div className="admin-user-plan-status">
@@ -851,7 +865,7 @@ export default function AdminPanel({
                             {subscription?.pending_plan_id && <small>Pagamento pendente para: {billingPlans.find((plan) => plan.id === subscription.pending_plan_id)?.name || 'plano selecionado'}</small>}
                           </div>
                           <div className="admin-user-plan-actions">
-                            <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId)}>
+                            <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId, selectedBillingPeriod)}>
                               {billingSavingId === user.id
                                 ? 'Salvando…'
                                 : selectedPlan?.plan_kind === 'paid'

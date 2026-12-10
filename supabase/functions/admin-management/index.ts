@@ -52,7 +52,7 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   })
 
-  let body: { action?: string; targetUserId?: string; planId?: string }
+  let body: { action?: string; targetUserId?: string; planId?: string; billingPeriod?: string }
   try {
     body = await request.json()
   } catch {
@@ -106,8 +106,9 @@ Deno.serve(async (request) => {
   if (body.action === 'assign-professional-plan') {
     if (!body.targetUserId || !body.planId
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.targetUserId)
-      || body.planId.length > 200) {
-      return jsonResponse({ error: 'Usuário ou plano inválido.' }, 400)
+      || body.planId.length > 200
+      || !['monthly', 'quarterly', 'annual'].includes(body.billingPeriod || '')) {
+      return jsonResponse({ error: 'Usuário, plano ou periodicidade inválidos.' }, 400)
     }
 
     const [{ data: targetProfile, error: profileError }, { data: selectedPlan, error: planError }] = await Promise.all([
@@ -348,6 +349,7 @@ Deno.serve(async (request) => {
         target_user_id: body.targetUserId,
         target_plan_id: body.planId,
         activate_without_charge: true,
+        target_billing_period: body.billingPeriod,
       })
       if (assignmentError) throw assignmentError
       return jsonResponse({ subscription })

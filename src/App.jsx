@@ -3549,7 +3549,7 @@ function App() {
     }
   }
 
-  const assignAdminProfessionalPlan = async (userId, planId) => {
+  const assignAdminProfessionalPlan = async (userId, planId, billingPeriod) => {
     if (!supabase || !isAdmin || !planId) return
     setAdminBillingSavingId(userId)
     setAdminBillingError('')
@@ -3560,6 +3560,7 @@ function App() {
           action: 'assign-professional-plan',
           targetUserId: userId,
           planId,
+          billingPeriod,
         },
       })
       if (error) {
@@ -3575,7 +3576,12 @@ function App() {
         subscription,
       ])
       const planName = adminBillingPlans.find((plan) => plan.id === planId)?.name || 'Plano selecionado'
-      setAdminBillingMessage(`${planName} atribuído e ativado diretamente pelo administrador.`)
+      const periodLabel = {
+        monthly: 'mensal',
+        quarterly: 'trimestral',
+        annual: 'anual',
+      }[billingPeriod] || 'mensal'
+      setAdminBillingMessage(`${planName} ${periodLabel} atribuído e ativado diretamente pelo administrador.`)
     } catch (error) {
       console.error('Falha ao atribuir plano profissional:', error)
       setAdminBillingError(`Não foi possível atribuir o plano. ${error.message}`)
