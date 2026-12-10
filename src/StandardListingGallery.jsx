@@ -4,7 +4,7 @@ import { getListingPurposeLabel } from './listingPresentation.js'
 import ListingImagePlaceholder from './ListingImagePlaceholder.jsx'
 import useSwipeNavigation from './useSwipeNavigation.js'
 
-export default function StandardListingGallery({ listing, purpose, showThumbnails = true }) {
+export default function StandardListingGallery({ listing, purpose, showThumbnails = true, emptyPlaceholder }) {
   const images = [...new Set([
     ...(Array.isArray(listing.images) ? listing.images : []),
     listing.image,
@@ -23,7 +23,7 @@ export default function StandardListingGallery({ listing, purpose, showThumbnail
       <div className="standard-listing-gallery-main" onTouchStart={swipe.onTouchStart} onTouchEnd={swipe.onTouchEnd} onTouchCancel={swipe.onTouchCancel}>
         {images[activeImageIndex]
           ? <img src={images[activeImageIndex]} alt={`${listing.title}, foto ${activeImageIndex + 1}`} />
-          : <ListingImagePlaceholder />}
+          : emptyPlaceholder || <ListingImagePlaceholder />}
         <span className={`account-status-badge purpose-badge purpose-${purpose}`}>{getListingPurposeLabel(listing).toLocaleUpperCase('pt-BR')}</span>
         {images.length > 1 && (
           <>

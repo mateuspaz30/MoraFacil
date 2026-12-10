@@ -12661,10 +12661,29 @@ dl.my-area-profile-grid > div {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.admin-listing-card-status-billing {
+  display: contents;
+}
+
+.admin-listing-empty-photo {
+  display: none;
+}
+
 @media (min-width: 1000px) {
   .admin-all-listings-section .admin-listing-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
+  }
+
+  .admin-all-listings-section .admin-section-heading > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .admin-all-listings-section .admin-section-heading p {
+    margin: 0;
+    font-size: 0.76rem;
   }
 
   .admin-all-listings-section .account-dashboard-card.standard-listing-card.admin-listing-card {
@@ -12682,8 +12701,24 @@ dl.my-area-profile-grid > div {
   }
 
   .admin-all-listings-section .admin-listing-card .standard-listing-gallery-main {
-    height: clamp(120px, 10vw, 140px);
-    aspect-ratio: auto;
+    height: auto;
+    aspect-ratio: 1.9;
+  }
+
+  .admin-all-listings-section .admin-listing-card .admin-listing-empty-photo {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    background: #f7f8fa;
+    color: #788493;
+    font-size: 0.72rem;
+  }
+
+  .admin-all-listings-section .admin-listing-card .admin-listing-empty-photo-mobile {
+    display: none;
   }
 
   .admin-all-listings-section .admin-listing-card .standard-listing-gallery-thumbnails button {
@@ -12692,23 +12727,30 @@ dl.my-area-profile-grid > div {
   }
 
   .admin-all-listings-section .admin-listing-card .standard-listing-card-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     grid-column: 1;
     grid-row: 2;
-    gap: 4px 8px;
-    padding: 7px 2px 5px;
+    gap: 4px;
+    padding: 7px 4px 5px;
   }
 
   .admin-all-listings-section .admin-listing-card .standard-listing-card-body h3 {
     min-width: 0;
+    margin: 0;
     font-size: 0.9rem;
     overflow-wrap: anywhere;
   }
 
   .admin-all-listings-section .admin-listing-card .standard-listing-location {
+    gap: 5px;
+    margin: 0;
     font-size: 0.7rem;
   }
 
   .admin-all-listings-section .admin-listing-card .standard-listing-card-body > .account-card-price {
+    margin: 0;
     font-size: 0.88rem;
     white-space: nowrap;
   }
@@ -12719,6 +12761,23 @@ dl.my-area-profile-grid > div {
     line-height: 1.3;
   }
 
+  .admin-all-listings-section .admin-listing-card .standard-listing-feature-separator {
+    margin-right: 5px;
+    font-size: 0;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-feature-separator::after {
+    content: "·";
+    font-size: 0.66rem;
+  }
+
+  .admin-all-listings-section .admin-listing-card .admin-listing-status-billing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+
   .admin-all-listings-section .admin-listing-card .standard-listing-status {
     gap: 4px;
     padding: 3px 6px;
@@ -12727,12 +12786,18 @@ dl.my-area-profile-grid > div {
 
   .admin-all-listings-section .admin-listing-card .standard-listing-date {
     gap: 4px;
+    margin: 0;
     font-size: 0.66rem;
   }
 
-  .admin-all-listings-section .admin-listing-card .admin-listing-billing-state,
+  .admin-all-listings-section .admin-listing-card .admin-listing-billing-state {
+    margin: 0;
+    color: #53677d;
+    font-size: 0.7rem;
+  }
+
   .admin-all-listings-section .admin-listing-card .admin-listing-rejection {
-    margin: 2px 0;
+    margin: 0;
     font-size: 0.7rem;
   }
 

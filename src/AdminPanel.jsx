@@ -11,6 +11,7 @@ import {
   CircleX,
   Clock3,
   Eye,
+  Image as ImageIcon,
   MapPin,
   Pause,
   Pencil,
@@ -177,7 +178,16 @@ function AdminListingCard({
 
   return (
     <article className="account-dashboard-card standard-listing-card admin-listing-card">
-      <StandardListingGallery listing={listing} purpose={purpose} />
+      <StandardListingGallery
+        listing={listing}
+        purpose={purpose}
+        emptyPlaceholder={(
+          <>
+            <div className="admin-listing-empty-photo"><ImageIcon size={20} aria-hidden="true" /><span>Sem foto</span></div>
+            <ListingImagePlaceholder className="admin-listing-empty-photo-mobile" />
+          </>
+        )}
+      />
       <div className="standard-listing-card-body">
         <h3>{listing.title}</h3>
         <p className="standard-listing-location"><MapPin size={16} aria-hidden="true" />{listing.neighborhood}, {listing.city || 'Ipuã-SP'}</p>
@@ -191,13 +201,15 @@ function AdminListingCard({
               </span>
             ))}
         </div>
-        <span className={`standard-listing-status ${listingStatus}`}><i aria-hidden="true" /><CircleCheck size={15} aria-hidden="true" />{statusLabel(listing, validityNow)}</span>
-        {listing.billing_status && (
-          <p className="admin-listing-billing-state">
-            Cobrança: {BILLING_STATUS_LABELS[listing.billing_status] || listing.billing_status}
-            {listing.billing_status === 'pendente_pagamento' && ' · R$ 4,90'}
-          </p>
-        )}
+        <div className="admin-listing-status-billing">
+          <span className={`standard-listing-status ${listingStatus}`}><i aria-hidden="true" /><CircleCheck size={15} aria-hidden="true" />{statusLabel(listing, validityNow)}</span>
+          {listing.billing_status && (
+            <p className="admin-listing-billing-state">
+              Cobrança: {BILLING_STATUS_LABELS[listing.billing_status] || listing.billing_status}
+              {listing.billing_status === 'pendente_pagamento' && ' · R$ 4,90'}
+            </p>
+          )}
+        </div>
         <p className="standard-listing-date"><CalendarDays size={17} aria-hidden="true" />Enviado em {formatDate(listing.created_at)}</p>
         {listing.motivo_reprovacao && <p className="admin-listing-rejection">{listing.motivo_reprovacao}</p>}
       </div>
