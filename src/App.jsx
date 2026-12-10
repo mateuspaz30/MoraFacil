@@ -5875,9 +5875,10 @@ function App() {
                     )}
             {(!isStandardAccount || (isAdmin && ['review', 'neighborhoods'].includes(accountFilter))) && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
             {isModernListingsAccount && !(isAdmin && ['review', 'neighborhoods'].includes(accountFilter)) ? (
-              <div className={`standard-account-dashboard${accountFilter === 'manage' ? ' admin-manage-all' : ''}${isAdmin ? ' admin-my-listings-dashboard' : ''}`}>
+              <div className={`standard-account-dashboard${accountFilter === 'manage' ? ' admin-manage-all' : ''}`}>
                 <div className="standard-account-content">
                   {isAdmin && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
+                  {isAdmin && moderationError && <p className="my-area-feedback error" role="alert">{moderationError}</p>}
                   <div className="my-area-listings-filters" aria-label="Filtros de imóveis">
                     <label>
                       <span className="sr-only">Filtrar por status</span>
@@ -5917,16 +5918,6 @@ function App() {
                           : listingApproved
                             ? 2
                             : 1
-                        const featuredDraft = featuredDrafts[item.id] || {
-                          destaqueHome: item.destaque_home === true,
-                          ordemDestaque: item.ordem_destaque == null ? '' : String(item.ordem_destaque),
-                        }
-                        const updateFeaturedDraft = (updates) => {
-                          setFeaturedDrafts((current) => ({
-                            ...current,
-                            [item.id]: { ...featuredDraft, ...updates },
-                          }))
-                        }
                         const createdAt = item.created_at && !Number.isNaN(new Date(item.created_at).getTime())
                           ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(item.created_at))
                           : 'Data não informada'
@@ -5945,7 +5936,7 @@ function App() {
                                   <h3>{item.title}</h3>
                                   <p className="standard-listing-location"><MapPin size={16} strokeWidth={2.2} aria-hidden="true" />{item.location || getListingLocation(item)}</p>
                                 </div>
-                                {!isAdmin && listingApproved && !item.destaque_home && !item.destaque_fila_em && (
+                                {listingApproved && !item.destaque_home && !item.destaque_fila_em && (
                                   <button type="button" className="featured-listing-purchase" onClick={() => startFeaturedListingCheckout(item)}>
                                     <Star size={14} aria-hidden="true" />Destacar anúncio
                                   </button>
@@ -5978,32 +5969,25 @@ function App() {
                                   {propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}
                                 </span>
                               </div>
-                              {isAdmin ? (
-                                <span className={`standard-listing-status ${paymentPending ? 'pending' : statusKey}`}>
-                                  <i aria-hidden="true" />
-                                  {paymentPending ? 'Aguardando pagamento' : getListingStatusLabel(item)}
-                                </span>
-                              ) : (
-                                <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
-                                  {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
-                                    const isPublished = listingApproved && index === 2
-                                    const isComplete = index < listingProgressStep || isPublished
-                                    const isCurrent = index === listingProgressStep && !listingApproved
-                                    return (
-                                      <li
-                                        key={step}
-                                        className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
-                                        aria-current={isCurrent ? 'step' : undefined}
-                                      >
-                                        <span className="standard-listing-progress-indicator">
-                                          {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
-                                        </span>
-                                        <span className="standard-listing-progress-label">{step}</span>
-                                      </li>
-                                    )
-                                  })}
-                                </ol>
-                              )}
+                              <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
+                                {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
+                                  const isPublished = listingApproved && index === 2
+                                  const isComplete = index < listingProgressStep || isPublished
+                                  const isCurrent = index === listingProgressStep && !listingApproved
+                                  return (
+                                    <li
+                                      key={step}
+                                      className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
+                                      aria-current={isCurrent ? 'step' : undefined}
+                                    >
+                                      <span className="standard-listing-progress-indicator">
+                                        {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
+                                      </span>
+                                      <span className="standard-listing-progress-label">{step}</span>
+                                    </li>
+                                  )
+                                })}
+                              </ol>
                               <p className={`standard-listing-date${daysRemaining !== null && statusKey === 'published' ? ' has-validity' : ''}`}>
                                 <CalendarDays size={17} strokeWidth={2} aria-hidden="true" />
                                 <span>Cadastrado em {createdAt}</span>
@@ -6023,50 +6007,6 @@ function App() {
                               </div>
                             </div>
                             <div className="standard-listing-actions">
-                              {isAdmin && (
-                                <form className="admin-featured-controls" onSubmit={(event) => saveFeaturedListing(event, item, featuredDraft)}>
-                                  <label className="admin-featured-toggle" htmlFor={`featured-home-${item.id}`}>
-                                    <input
-                                      id={`featured-home-${item.id}`}
-                                      type="checkbox"
-                                      checked={featuredDraft.destaqueHome}
-                                      onChange={(event) => {
-                                        const isFeatured = event.target.checked
-                                        const nextOrder = publishedListings.reduce((highest, candidate) => (
-                                          candidate.destaque_home === true
-                                            ? Math.max(highest, Number(candidate.ordem_destaque) || 0)
-                                            : highest
-                                        ), 0) + 1
-                                        updateFeaturedDraft({
-                                          destaqueHome: isFeatured,
-                                          ordemDestaque: isFeatured
-                                            ? featuredDraft.ordemDestaque || String(nextOrder)
-                                            : '',
-                                        })
-                                      }}
-                                    />
-                                    <span>⭐ Destacar na página inicial</span>
-                                  </label>
-                                  {featuredDraft.destaqueHome && (
-                                    <label className="admin-featured-order" htmlFor={`featured-order-${item.id}`}>
-                                      Ordem do destaque
-                                      <input
-                                        id={`featured-order-${item.id}`}
-                                        type="number"
-                                        min="1"
-                                        step="1"
-                                        value={featuredDraft.ordemDestaque}
-                                        onChange={(event) => updateFeaturedDraft({ ordemDestaque: event.target.value })}
-                                        required
-                                      />
-                                    </label>
-                                  )}
-                                  <button type="submit" disabled={featuredSavingId === item.id}>
-                                    {featuredSavingId === item.id ? 'Salvando…' : 'Salvar destaque'}
-                                  </button>
-                                </form>
-                              )}
-                              {isAdmin && item.destaque_fila_em && <button type="button" className="standard-listing-view" disabled={featuredSavingId === item.id} onClick={() => saveFeaturedListing(null, item, { destaqueHome: false, ordemDestaque: '' })}>Remover da fila de destaque</button>}
                               {statusKey === 'published' && <button type="button" className="standard-listing-view" onClick={() => navigateToPath(getListingDetailUrl(item))}><ExternalLink size={16} strokeWidth={2.2} aria-hidden="true" />Ver anúncio</button>}
                               {accountUserType === 'pessoa_fisica' && paymentPending && (
                                 <button type="button" className="standard-listing-view" aria-haspopup="dialog" onClick={(event) => {
@@ -6081,6 +6021,23 @@ function App() {
                                 <button type="button" className="standard-listing-menu-trigger" aria-label={`Mais ações para ${item.title}`} aria-expanded={openListingActionId === item.id} onClick={() => setOpenListingActionId((current) => current === item.id ? null : item.id)}><MoreHorizontal size={22} aria-hidden="true" /></button>
                                 {openListingActionId === item.id && (
                                   <div className="standard-listing-menu">
+                                    {isAdmin && listingApproved && (
+                                      <button
+                                        type="button"
+                                        disabled={featuredSavingId === item.id}
+                                        onClick={() => {
+                                          setOpenListingActionId(null)
+                                          toggleAdminFeatured(item)
+                                        }}
+                                      >
+                                        <Star size={15} aria-hidden="true" />
+                                        {featuredSavingId === item.id
+                                          ? 'Salvando destaque…'
+                                          : item.destaque_home || item.destaque_fila_em
+                                            ? 'Remover destaque da Home'
+                                            : 'Ativar destaque como administrador'}
+                                      </button>
+                                    )}
                                     {!isAdmin && canUsePlanFeaturedListing && listingApproved && !item.destaque_home && !item.destaque_fila_em && (
                                       <button type="button" onClick={() => openPlanFeaturedConfirmation(item)}><Star size={15} aria-hidden="true" />Usar destaque do plano</button>
                                     )}
