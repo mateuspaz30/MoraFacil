@@ -3895,6 +3895,7 @@ function App() {
   const accountUserType = accountUserProfile?.tipo_usuario || authUser?.user_metadata?.tipo_usuario || ''
   const isStandardAccount = ['pessoa_fisica', 'corretor'].includes(accountUserType)
   const isCompanyAccount = accountUserType === 'imobiliaria'
+  const isModernListingsAccount = isStandardAccount || isCompanyAccount || isAdmin
   const isPublicProfessionalAccount = ['corretor', 'imobiliaria'].includes(accountUserType)
   const activeProfessionalPlan = professionalPlans.find((plan) => plan.id === professionalSubscription?.plan_id)
   const canUsePlanFeaturedListing = isPublicProfessionalAccount
@@ -5070,9 +5071,9 @@ function App() {
                 </div>
               </aside>
               <main className="my-area-main">
-              <header className={`my-area-topbar${(visibleAccountSection === 'overview' || isCompanyDashboard) ? ' overview' : ''}${isStandardAccount && visibleAccountSection === 'listings' ? ' listings-page' : ''}`}>
+              <header className={`my-area-topbar${(visibleAccountSection === 'overview' || isCompanyDashboard) ? ' overview' : ''}${isModernListingsAccount && visibleAccountSection === 'listings' ? ' listings-page' : ''}`}>
                   <div className="my-area-heading-copy">
-                  {!(isStandardAccount && visibleAccountSection === 'listings') && <span>{visibleAccountSection === 'admin' ? 'Área administrativa' : isCompanyAccount ? 'Área da imobiliária' : visibleAccountSection === 'public-profile' && isPublicProfessionalAccount ? 'Perfil profissional' : visibleAccountSection === 'overview' || isStandardAccount ? 'Minha Área' : 'Área do usuário'}</span>}
+                  {!(isModernListingsAccount && visibleAccountSection === 'listings') && <span>{visibleAccountSection === 'admin' ? 'Área administrativa' : isCompanyAccount ? 'Área da imobiliária' : visibleAccountSection === 'public-profile' && isPublicProfessionalAccount ? 'Perfil profissional' : visibleAccountSection === 'overview' || isStandardAccount ? 'Minha Área' : 'Área do usuário'}</span>}
                   <h1>{visibleAccountSection === 'admin' ? 'Administração' : isCompanyDashboard ? 'Dashboard' : visibleAccountSection === 'overview' ? 'Visão Geral' : visibleAccountSection === 'listings' ? 'Meus Imóveis' : visibleAccountSection === 'favorites' ? 'Favoritos' : visibleAccountSection === 'statistics' ? 'Estatísticas' : visibleAccountSection === 'public-profile' ? 'Perfil Público' : 'Minha Conta'}</h1>
                   {(visibleAccountSection === 'overview' || isCompanyDashboard) && <p>{isCompanyDashboard ? 'Acompanhe o desempenho dos seus imóveis.' : `Olá, ${accountDisplayName}. Acompanhe seus imóveis em um só lugar.`}</p>}
                   {isCompanyAccount && visibleAccountSection === 'statistics' && <p>Desempenho dos imóveis com base nos dados registrados.</p>}
@@ -5866,15 +5867,15 @@ function App() {
                 )}
                 {visibleAccountSection === 'listings' && (
                   <>
-                    {!isStandardAccount && (
+                    {!isStandardAccount && !isAdmin && (
                       <div className="account-dashboard-heading">
                         <h2>Meus Imóveis</h2>
                         <p>Gerencie seus anúncios e acompanhe o status de cada imóvel.</p>
                       </div>
                     )}
             {(!isStandardAccount || (isAdmin && ['review', 'neighborhoods'].includes(accountFilter))) && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
-            {(isStandardAccount || isCompanyAccount) && !(isAdmin && ['review', 'neighborhoods'].includes(accountFilter)) ? (
-              <div className={`standard-account-dashboard${accountFilter === 'manage' ? ' admin-manage-all' : ''}`}>
+            {isModernListingsAccount && !(isAdmin && ['review', 'neighborhoods'].includes(accountFilter)) ? (
+              <div className={`standard-account-dashboard${accountFilter === 'manage' ? ' admin-manage-all' : ''}${isAdmin ? ' admin-my-listings-dashboard' : ''}`}>
                 <div className="standard-account-content">
                   {isAdmin && moderationMessage && <p className="moderation-message" role="status">{moderationMessage}</p>}
                   <div className="my-area-listings-filters" aria-label="Filtros de imóveis">
@@ -5977,25 +5978,32 @@ function App() {
                                   {propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}
                                 </span>
                               </div>
-                              <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
-                                {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
-                                  const isPublished = listingApproved && index === 2
-                                  const isComplete = index < listingProgressStep || isPublished
-                                  const isCurrent = index === listingProgressStep && !listingApproved
-                                  return (
-                                    <li
-                                      key={step}
-                                      className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
-                                      aria-current={isCurrent ? 'step' : undefined}
-                                    >
-                                      <span className="standard-listing-progress-indicator">
-                                        {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
-                                      </span>
-                                      <span className="standard-listing-progress-label">{step}</span>
-                                    </li>
-                                  )
-                                })}
-                              </ol>
+                              {isAdmin ? (
+                                <span className={`standard-listing-status ${paymentPending ? 'pending' : statusKey}`}>
+                                  <i aria-hidden="true" />
+                                  {paymentPending ? 'Aguardando pagamento' : getListingStatusLabel(item)}
+                                </span>
+                              ) : (
+                                <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
+                                  {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
+                                    const isPublished = listingApproved && index === 2
+                                    const isComplete = index < listingProgressStep || isPublished
+                                    const isCurrent = index === listingProgressStep && !listingApproved
+                                    return (
+                                      <li
+                                        key={step}
+                                        className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
+                                        aria-current={isCurrent ? 'step' : undefined}
+                                      >
+                                        <span className="standard-listing-progress-indicator">
+                                          {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
+                                        </span>
+                                        <span className="standard-listing-progress-label">{step}</span>
+                                      </li>
+                                    )
+                                  })}
+                                </ol>
+                              )}
                               <p className={`standard-listing-date${daysRemaining !== null && statusKey === 'published' ? ' has-validity' : ''}`}>
                                 <CalendarDays size={17} strokeWidth={2} aria-hidden="true" />
                                 <span>Cadastrado em {createdAt}</span>
