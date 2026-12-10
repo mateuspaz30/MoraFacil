@@ -12661,7 +12661,7 @@ dl.my-area-profile-grid > div {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1000px) {
   .admin-all-listings-section .admin-listing-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
