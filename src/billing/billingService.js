@@ -169,6 +169,11 @@ export async function manageFeaturedListingAsAdmin(client, listingId, management
     }
     throw error
   }
+  if (!data || typeof data !== 'object' || Array.isArray(data)
+    || data.status !== 'updated'
+    || !data.listing || typeof data.listing !== 'object' || Array.isArray(data.listing)) {
+    throw new Error('O servidor retornou dados inválidos para a gestão do destaque.')
+  }
   return data
 }
 

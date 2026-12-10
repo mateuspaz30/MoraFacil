@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Component, useMemo, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -90,6 +90,39 @@ const statusLabel = (listing, validityNow = Date.now()) => ({
   paused: 'Pausado',
   completed: 'Concluído',
 })[statusKey(listing, validityNow)]
+
+const toListingLookup = (value) => {
+  if (value instanceof Map) return value
+  const rows = Array.isArray(value) ? value : []
+  return new Map(rows
+    .filter((row) => row && typeof row === 'object' && row.listing_id != null)
+    .map((row) => [String(row.listing_id), row]))
+}
+
+class FeaturedSectionErrorBoundary extends Component {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error) {
+    console.error('Falha ao renderizar a seção de destaques administrativos:', error)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <section className="admin-section-content" aria-labelledby="featured-error-title">
+          <header className="admin-section-heading"><div><h2 id="featured-error-title">Destaques da Home</h2></div></header>
+          <p className="my-area-feedback error" role="alert">Não foi possível exibir os destaques. Atualize os dados e tente novamente.</p>
+          <button type="button" onClick={this.props.onRetry}><RefreshCw size={16} aria-hidden="true" />Tentar novamente</button>
+        </section>
+      )
+    }
+    return this.props.children
+  }
+}
 
 function AdminListingCard({
   listing,
@@ -341,6 +374,8 @@ export default function AdminPanel({
   featuredTransactions,
   featuredLoading,
   featuredError,
+  featuredRenderKey,
+  onRetryFeatured,
   featuredSavingId,
   statusSavingId,
   validityNow,
@@ -372,6 +407,10 @@ export default function AdminPanel({
   const [previewUser, setPreviewUser] = useState(null)
   const [selectedPlanByUser, setSelectedPlanByUser] = useState({})
   const [billingPlanDrafts, setBillingPlanDrafts] = useState({})
+  const [featuredScheduleDrafts, setFeaturedScheduleDrafts] = useState({})
+  const [featuredDurationDrafts, setFeaturedDurationDrafts] = useState({})
+  const featuredCampaignsByListing = toListingLookup(featuredCampaigns)
+  const featuredTransactionsByListing = toListingLookup(featuredTransactions)
   const ownersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users])
   const subscriptionsByUser = useMemo(() => new Map(billingSubscriptions.map((item) => [item.user_id, item])), [billingSubscriptions])
   const pending = listings.filter((listing) => statusKey(listing, validityNow) === 'pending')
@@ -591,16 +630,17 @@ export default function AdminPanel({
       )}
 
       {section === 'featured' && (
+        <FeaturedSectionErrorBoundary key={featuredRenderKey} onRetry={onRetryFeatured}>
         <section className="admin-section-content">
           <header className="admin-section-heading"><div><h2>Destaques da Home</h2><p>Organize os imóveis destacados na página inicial.</p></div></header>
-          {featuredError && <p className="my-area-feedback error" role="alert">{featuredError}</p>}
+          {featuredError && <div className="my-area-feedback error" role="alert"><span>{featuredError}</span><button type="button" disabled={featuredLoading} onClick={onRetryFeatured}><RefreshCw size={16} aria-hidden="true" />Tentar novamente</button></div>}
           {moderationError && <p className="my-area-feedback error" role="alert">{moderationError}</p>}
           {moderationMessage && <p className="my-area-feedback" role="status">{moderationMessage}</p>}
           {featuredLoading && <p className="account-empty" role="status">Carregando campanhas e cobranças…</p>}
           <div className="admin-featured-list">
             {featured.map((listing, index) => {
-              const campaign = featuredCampaigns.get(String(listing.id))
-              const transaction = featuredTransactions.get(String(listing.id))
+              const campaign = featuredCampaignsByListing.get(String(listing.id))
+              const transaction = featuredTransactionsByListing.get(String(listing.id))
               const schedule = featuredScheduleDrafts[listing.id] || {
                 activatedAt: toDateTimeInput(listing.destaque_ativado_em),
                 expiresAt: toDateTimeInput(listing.destaque_expira_em),
@@ -658,8 +698,8 @@ export default function AdminPanel({
           <h3 className="admin-available-featured-title">Fila de destaque</h3>
           <div className="admin-featured-list">
             {queuedFeatured.map((listing) => {
-              const campaign = featuredCampaigns.get(String(listing.id))
-              const transaction = featuredTransactions.get(String(listing.id))
+              const campaign = featuredCampaignsByListing.get(String(listing.id))
+              const transaction = featuredTransactionsByListing.get(String(listing.id))
               const durationDays = featuredDurationDrafts[listing.id] ?? campaign?.duration_days ?? 7
               const transactionPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction?.status)
               const pixAttemptClosed = ['cancelled', 'canceled', 'rejected'].includes(transaction?.metadata?.pix_status)
@@ -690,7 +730,7 @@ export default function AdminPanel({
           <h3 className="admin-available-featured-title">Imóveis aprovados disponíveis</h3>
           <div className="admin-featured-candidates">
             {approved.filter((listing) => !listing.destaque_home && !listing.destaque_fila_em).map((listing) => {
-              const transaction = featuredTransactions.get(String(listing.id))
+              const transaction = featuredTransactionsByListing.get(String(listing.id))
               const transactionPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction?.status)
               const pixAttemptClosed = ['cancelled', 'canceled', 'rejected'].includes(transaction?.metadata?.pix_status)
               const pixExpired = transactionPending
@@ -703,6 +743,7 @@ export default function AdminPanel({
             {!approved.some((listing) => !listing.destaque_home && !listing.destaque_fila_em) && <p className="account-empty">Não há outros anúncios aprovados para destacar.</p>}
           </div>
         </section>
+        </FeaturedSectionErrorBoundary>
       )}
 
       {section === 'users' && (

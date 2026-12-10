@@ -801,12 +801,17 @@ function App() {
   const [adminFeaturedTransactions, setAdminFeaturedTransactions] = useState([])
   const [adminFeaturedLoading, setAdminFeaturedLoading] = useState(false)
   const [adminFeaturedError, setAdminFeaturedError] = useState('')
+  const [adminFeaturedRetryKey, setAdminFeaturedRetryKey] = useState(0)
+  const [adminFeaturedRenderKey, setAdminFeaturedRenderKey] = useState(0)
   const adminFeaturedCampaignsByListing = useMemo(() => (
-    new Map(adminFeaturedCampaigns.map((campaign) => [String(campaign.listing_id), campaign]))
+    new Map((Array.isArray(adminFeaturedCampaigns) ? adminFeaturedCampaigns : [])
+      .filter((campaign) => campaign && typeof campaign === 'object')
+      .map((campaign) => [String(campaign.listing_id), campaign]))
   ), [adminFeaturedCampaigns])
   const adminFeaturedTransactionsByListing = useMemo(() => {
     const transactionsByListing = new Map()
-    for (const transaction of adminFeaturedTransactions) {
+    for (const transaction of Array.isArray(adminFeaturedTransactions) ? adminFeaturedTransactions : []) {
+      if (!transaction || typeof transaction !== 'object') continue
       const listingId = String(transaction.listing_id)
       if (!transactionsByListing.has(listingId)) transactionsByListing.set(listingId, transaction)
     }
@@ -1680,9 +1685,10 @@ function App() {
           throw campaignResult.error || transactionResult.error
         }
         if (!active) return
-        setAdminFeaturedCampaigns(campaignResult.data || [])
-        setAdminFeaturedTransactions(transactionResult.data || [])
+        setAdminFeaturedCampaigns(Array.isArray(campaignResult.data) ? campaignResult.data.filter(Boolean) : [])
+        setAdminFeaturedTransactions(Array.isArray(transactionResult.data) ? transactionResult.data.filter(Boolean) : [])
         setAdminFeaturedError('')
+        setAdminFeaturedRenderKey((current) => current + 1)
       } catch (error) {
         console.error('Falha ao carregar campanhas e cobranças de destaque:', error)
         if (active) setAdminFeaturedError(`Não foi possível carregar o estado dos destaques. ${error.message}`)
@@ -1701,7 +1707,13 @@ function App() {
       active = false
       window.clearInterval(refreshInterval)
     }
-  }, [authUser, isAdmin, accountSection, adminSection])
+  }, [authUser, isAdmin, accountSection, adminSection, adminFeaturedRetryKey])
+
+  const retryAdminFeaturedLoad = () => {
+    setAdminFeaturedError('')
+    setAdminFeaturedLoading(true)
+    setAdminFeaturedRetryKey((current) => current + 1)
+  }
 
   useEffect(() => {
     if (!routeDetailKey || !routeListingId || !supabase) {
@@ -3453,8 +3465,9 @@ function App() {
           .limit(500),
       ])
       if (!campaignResult.error && !transactionResult.error) {
-        setAdminFeaturedCampaigns(campaignResult.data || [])
-        setAdminFeaturedTransactions(transactionResult.data || [])
+        setAdminFeaturedCampaigns(Array.isArray(campaignResult.data) ? campaignResult.data.filter(Boolean) : [])
+        setAdminFeaturedTransactions(Array.isArray(transactionResult.data) ? transactionResult.data.filter(Boolean) : [])
+        setAdminFeaturedRenderKey((current) => current + 1)
       }
       setModerationMessage(management.action === 'reset_payment'
         ? 'Cobrança pendente encerrada e registrada. O destaque foi mantido.'
@@ -5653,6 +5666,8 @@ function App() {
                     featuredTransactions={adminFeaturedTransactionsByListing}
                     featuredLoading={adminFeaturedLoading}
                     featuredError={adminFeaturedError}
+                    featuredRenderKey={adminFeaturedRenderKey}
+                    onRetryFeatured={retryAdminFeaturedLoad}
                     featuredSavingId={featuredSavingId}
                     statusSavingId={statusSavingId}
                     neighborhoodDraft={neighborhoodDraft}
