@@ -11103,14 +11103,12 @@ dl.my-area-profile-grid > div {
 }
 
 .admin-billing-plan-card > div span,
-.admin-user-plan-control small,
 .admin-billing-note {
   color: #58728d;
   font-size: 0.82rem;
 }
 
-.admin-billing-plan-card label,
-.admin-user-plan-control {
+.admin-billing-plan-card label {
   display: grid;
   gap: 6px;
   color: #173a60;
@@ -11120,9 +11118,10 @@ dl.my-area-profile-grid > div {
 
 .admin-billing-plan-card input:not([type="checkbox"]),
 .admin-billing-plan-card select,
-.admin-user-plan-control select {
+.admin-user-plan-select-row select {
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   min-height: 38px;
   padding: 7px 9px;
   border: 1px solid #d8e2ed;
@@ -11146,7 +11145,7 @@ dl.my-area-profile-grid > div {
 }
 
 .admin-billing-plan-card button,
-.admin-user-plan-control button {
+.admin-user-plan-actions button {
   min-height: 38px;
   padding: 8px 12px;
   border: 1px solid #078c59;
@@ -11159,16 +11158,237 @@ dl.my-area-profile-grid > div {
   cursor: pointer;
 }
 
-.admin-user-plan-control button.secondary {
+.admin-user-plan-actions button.secondary {
   border-color: #cad7e4;
   background: #fff;
   color: #173a60;
 }
 
 .admin-billing-plan-card button:disabled,
-.admin-user-plan-control button:disabled {
+.admin-user-plan-actions button:disabled,
+.admin-user-card-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.admin-user-card-list {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.admin-user-card {
+  display: grid;
+  min-width: 0;
+  gap: 0;
+  padding: 14px 16px;
+  border: 1px solid #dfe7ef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(19, 57, 91, 0.05);
+}
+
+.admin-user-card-header {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-areas: "avatar identity created";
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 12px;
+}
+
+.admin-user-card:not(.has-plan) .admin-user-card-header {
+  border-bottom: 1px solid #e8eef4;
+}
+
+.admin-user-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  grid-area: avatar;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f4ef;
+  color: #078c59;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.admin-user-identity {
+  min-width: 0;
+  grid-area: identity;
+}
+
+.admin-user-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+}
+
+.admin-user-name-row h3 {
+  min-width: 0;
+  margin: 0;
+  color: #102b50;
+  font-size: 0.96rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-type-badge,
+.admin-user-admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f0f4f8;
+  color: #50677d;
+  font-size: 0.68rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.admin-user-admin-badge {
+  background: #e7f2ff;
+  color: #0a3d74;
+}
+
+.admin-user-card .admin-user-email {
+  margin: 3px 0 0;
+  color: #58728d;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-created {
+  grid-area: created;
+  justify-self: end;
+  margin: 0;
+  color: #58728d;
+  font-size: 0.74rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-user-created time {
+  color: #234667;
+  font-weight: 700;
+}
+
+.admin-user-plan-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid #e8eef4;
+  border-bottom: 1px solid #e8eef4;
+}
+
+.admin-user-plan-select-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-user-plan-select-row label {
+  color: #173a60;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.admin-user-plan-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  min-width: 0;
+}
+
+.admin-user-plan-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.admin-user-plan-status-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f0f3f6;
+  color: #526579;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.admin-user-plan-status-badge.active {
+  background: #e8f7ef;
+  color: #167447;
+}
+
+.admin-user-plan-status-badge.pending_payment,
+.admin-user-plan-status-badge.awaiting_confirmation,
+.admin-user-plan-status-badge.past_due {
+  background: #fff5d8;
+  color: #8a6500;
+}
+
+.admin-user-plan-expiry {
+  color: #526579;
+  font-size: 0.76rem;
+}
+
+.admin-user-plan-status small {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-plan-actions,
+.admin-user-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-user-plan-actions {
+  justify-content: flex-end;
+}
+
+.admin-user-plan-actions button {
+  white-space: nowrap;
+}
+
+.admin-user-card-actions {
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+
+.admin-user-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #d8e2ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #173a60;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.admin-user-card-actions button:hover {
+  border-color: #078c59;
 }
 
 .admin-billing-note {
@@ -14158,6 +14378,45 @@ dl.my-area-profile-grid > div {
 
   .admin-listing-tools select {
     min-height: 40px;
+  }
+
+  .admin-user-card {
+    padding: 12px;
+  }
+
+  .admin-user-card-header {
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-areas:
+      "avatar identity"
+      ". created";
+    align-items: start;
+    gap: 7px 9px;
+  }
+
+  .admin-user-avatar {
+    width: 36px;
+    height: 36px;
+  }
+
+  .admin-user-created {
+    justify-self: start;
+    font-size: 0.7rem;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .admin-user-plan-select-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .admin-user-plan-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .admin-user-plan-actions {
+    justify-content: flex-start;
   }
 
   .account-dashboard-card.standard-listing-card.admin-listing-card {
