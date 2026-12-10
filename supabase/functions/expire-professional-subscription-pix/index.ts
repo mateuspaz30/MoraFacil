@@ -367,7 +367,7 @@ Deno.serve(async (request) => {
   const { data: transactions, error: transactionsError } = await serviceClient
     .from('billing_transactions')
     .select('id, transaction_type, listing_id, amount_cents, metadata')
-    .in('transaction_type', ['subscription', 'individual_listing', 'individual_reactivation'])
+    .in('transaction_type', ['subscription', 'individual_listing', 'individual_reactivation', 'featured_listing'])
     .eq('status', 'aguardando_confirmacao')
     .eq('payment_method', 'pix')
     .lte('metadata->>pix_expires_at', now)
@@ -483,6 +483,22 @@ Deno.serve(async (request) => {
       }
 
       if (['cancelled', 'canceled', 'rejected'].includes(String(payment.status))) {
+        if (transaction.transaction_type === 'featured_listing') {
+          const { error } = await serviceClient.rpc('release_featured_listing_pix_attempt', {
+            target_transaction_id: transaction.id,
+            target_listing_id: transaction.listing_id,
+            external_payment_id: paymentId,
+            external_payment_status: payment.status,
+          })
+          if (error) {
+            console.error('Falha ao registrar o cancelamento do Pix de destaque expirado:', error)
+            failed += 1
+            continue
+          }
+          expired += 1
+          continue
+        }
+
         const expirationFunction = transaction.transaction_type === 'subscription'
           ? 'mark_professional_subscription_pix_expired'
           : 'mark_individual_listing_pix_expired'

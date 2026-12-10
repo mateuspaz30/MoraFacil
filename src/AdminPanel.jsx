@@ -43,6 +43,13 @@ const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(new Date(value))
   : 'Data não informada'
 
+const toDateTimeInput = (value) => {
+  const date = value ? new Date(value) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  const pad = (part) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 const subscriptionStatusLabel = (subscription) => {
   if (!subscription) return 'Sem plano ativo'
   if (subscription.status === 'active' && subscription.payment_status === 'isento') return 'Ativo sem cobrança'
@@ -328,7 +335,12 @@ export default function AdminPanel({
   onDelete,
   onEdit,
   onToggleFeatured,
+  onManageFeatured,
   onMoveFeatured,
+  featuredCampaigns,
+  featuredTransactions,
+  featuredLoading,
+  featuredError,
   featuredSavingId,
   statusSavingId,
   validityNow,
@@ -375,6 +387,9 @@ export default function AdminPanel({
   const featured = listings
     .filter((listing) => statusKey(listing, validityNow) === 'approved' && listing.destaque_home)
     .sort((first, second) => Number(first.ordem_destaque) - Number(second.ordem_destaque))
+  const queuedFeatured = listings
+    .filter((listing) => statusKey(listing, validityNow) === 'approved' && !listing.destaque_home && listing.destaque_fila_em)
+    .sort((first, second) => new Date(first.destaque_fila_em).getTime() - new Date(second.destaque_fila_em).getTime())
   const latest = [...listings]
     .sort((first, second) => new Date(second.created_at || 0).getTime() - new Date(first.created_at || 0).getTime())
     .slice(0, 6)
@@ -578,24 +593,114 @@ export default function AdminPanel({
       {section === 'featured' && (
         <section className="admin-section-content">
           <header className="admin-section-heading"><div><h2>Destaques da Home</h2><p>Organize os imóveis destacados na página inicial.</p></div></header>
+          {featuredError && <p className="my-area-feedback error" role="alert">{featuredError}</p>}
+          {moderationError && <p className="my-area-feedback error" role="alert">{moderationError}</p>}
+          {moderationMessage && <p className="my-area-feedback" role="status">{moderationMessage}</p>}
+          {featuredLoading && <p className="account-empty" role="status">Carregando campanhas e cobranças…</p>}
           <div className="admin-featured-list">
-            {featured.map((listing, index) => (
-              <article className="admin-featured-row" key={listing.id}>
-                {getListingImages(listing)[0] ? <img src={getListingImages(listing)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="my-area-table-image-placeholder" />}
-                <div><strong>{listing.title}</strong><span>{listing.neighborhood} · Ordem {listing.ordem_destaque}</span></div>
-                <div className="admin-featured-row-actions">
-                  <button type="button" aria-label={`Subir ${listing.title}`} disabled={index === 0} onClick={() => onMoveFeatured(listing, featured[index - 1])}><ArrowUp size={17} /></button>
-                  <button type="button" aria-label={`Descer ${listing.title}`} disabled={index === featured.length - 1} onClick={() => onMoveFeatured(listing, featured[index + 1])}><ArrowDown size={17} /></button>
-                  <button type="button" onClick={() => onToggleFeatured(listing)}><Trash2 size={16} />Remover destaque</button>
-                </div>
-              </article>
-            ))}
+            {featured.map((listing, index) => {
+              const campaign = featuredCampaigns.get(String(listing.id))
+              const transaction = featuredTransactions.get(String(listing.id))
+              const schedule = featuredScheduleDrafts[listing.id] || {
+                activatedAt: toDateTimeInput(listing.destaque_ativado_em),
+                expiresAt: toDateTimeInput(listing.destaque_expira_em),
+              }
+              const scheduleValid = Number.isFinite(Date.parse(schedule.activatedAt))
+                && Number.isFinite(Date.parse(schedule.expiresAt))
+                && Date.parse(schedule.activatedAt) <= validityNow
+                && Date.parse(schedule.expiresAt) > validityNow
+                && Date.parse(schedule.expiresAt) > Date.parse(schedule.activatedAt)
+              const transactionPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction?.status)
+              const pixAttemptClosed = ['cancelled', 'canceled', 'rejected'].includes(transaction?.metadata?.pix_status)
+              const pixExpired = transactionPending
+                && Number.isFinite(Date.parse(transaction?.metadata?.pix_expires_at))
+                && Date.parse(transaction.metadata.pix_expires_at) <= validityNow
+              return (
+                <article className="admin-featured-row" key={listing.id}>
+                  {getListingImages(listing)[0] ? <img src={getListingImages(listing)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="my-area-table-image-placeholder" />}
+                  <div className="admin-featured-row-info">
+                    <strong>{listing.title}</strong>
+                    <span>{listing.neighborhood} · Ordem {listing.ordem_destaque}</span>
+                    <span>Destaque ativo · expira {formatDate(campaign?.expires_at || listing.destaque_expira_em)} · {campaign?.duration_days || 7} dias</span>
+                    {transaction && (
+                      <div className={`admin-featured-billing${transactionPending ? ' pending' : ''}`}>
+                        <span>{transactionPending
+                          ? pixExpired
+                            ? pixAttemptClosed ? 'Pix expirado · tentativa encerrada; nova tentativa disponível' : 'Pix expirado · reset disponível'
+                            : pixAttemptClosed ? 'Pix encerrado · nova tentativa disponível' : `Cobrança pendente${transaction.payment_method ? ` · ${transaction.payment_method === 'pix' ? 'Pix' : 'cartão'}` : ''}`
+                          : transaction.metadata?.admin_cancelled_at ? 'Cobrança resetada pelo administrador'
+                            : transaction.metadata?.pix_expired_at ? 'Pix expirado e encerrado'
+                              : ''}</span>
+                        {transactionPending && <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'reset_payment' })}>Resetar cobrança</button>}
+                      </div>
+                    )}
+                  </div>
+                  <div className="admin-featured-schedule">
+                    <label>Início<input type="datetime-local" value={schedule.activatedAt} onChange={(event) => setFeaturedScheduleDrafts((current) => ({ ...current, [listing.id]: { ...schedule, activatedAt: event.target.value } }))} /></label>
+                    <label>Expira<input type="datetime-local" value={schedule.expiresAt} onChange={(event) => setFeaturedScheduleDrafts((current) => ({ ...current, [listing.id]: { ...schedule, expiresAt: event.target.value } }))} /></label>
+                    <button type="button" disabled={!scheduleValid || featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, {
+                      action: 'schedule',
+                      activatedAt: new Date(schedule.activatedAt).toISOString(),
+                      expiresAt: new Date(schedule.expiresAt).toISOString(),
+                    })}>{featuredSavingId === listing.id ? 'Salvando…' : 'Salvar período'}</button>
+                  </div>
+                  <div className="admin-featured-row-actions">
+                    <button type="button" aria-label={`Subir ${listing.title}`} disabled={index === 0 || featuredSavingId === listing.id} onClick={() => onMoveFeatured(listing, featured[index - 1])}><ArrowUp size={17} /></button>
+                    <button type="button" aria-label={`Descer ${listing.title}`} disabled={index === featured.length - 1 || featuredSavingId === listing.id} onClick={() => onMoveFeatured(listing, featured[index + 1])}><ArrowDown size={17} /></button>
+                    <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'queue', durationDays: campaign?.duration_days || 7 })}>Mover para fila</button>
+                    <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'remove' })}><Trash2 size={16} />Remover destaque</button>
+                  </div>
+                </article>
+              )
+            })}
             {!featured.length && <p className="account-empty">Nenhum imóvel está destacado.</p>}
+          </div>
+          <h3 className="admin-available-featured-title">Fila de destaque</h3>
+          <div className="admin-featured-list">
+            {queuedFeatured.map((listing) => {
+              const campaign = featuredCampaigns.get(String(listing.id))
+              const transaction = featuredTransactions.get(String(listing.id))
+              const durationDays = featuredDurationDrafts[listing.id] ?? campaign?.duration_days ?? 7
+              const transactionPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction?.status)
+              const pixAttemptClosed = ['cancelled', 'canceled', 'rejected'].includes(transaction?.metadata?.pix_status)
+              const pixExpired = transactionPending
+                && Number.isFinite(Date.parse(transaction?.metadata?.pix_expires_at))
+                && Date.parse(transaction.metadata.pix_expires_at) <= validityNow
+              return (
+                <article className="admin-featured-row queued" key={listing.id}>
+                  {getListingImages(listing)[0] ? <img src={getListingImages(listing)[0]} alt="" loading="lazy" /> : <ListingImagePlaceholder className="my-area-table-image-placeholder" />}
+                  <div className="admin-featured-row-info">
+                    <strong>{listing.title}</strong>
+                    <span>{listing.neighborhood} · Na fila desde {formatDate(campaign?.queued_at || listing.destaque_fila_em)}</span>
+                    {transactionPending && <div className="admin-featured-billing pending"><span>{pixExpired
+                      ? pixAttemptClosed ? 'Pix expirado · tentativa encerrada; nova tentativa disponível' : 'Pix expirado · reset disponível'
+                      : pixAttemptClosed ? 'Pix encerrado · nova tentativa disponível' : 'Cobrança pendente · pode ser resetada'}</span><button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'reset_payment' })}>Resetar cobrança</button></div>}
+                    {transaction?.metadata?.admin_cancelled_at && <span className="admin-featured-billing-label">Cobrança resetada pelo administrador</span>}
+                  </div>
+                  <div className="admin-featured-schedule queued">
+                    <label>Duração ao entrar na vitrine (dias)<input type="number" min="1" max="3650" step="1" value={durationDays} onChange={(event) => setFeaturedDurationDrafts((current) => ({ ...current, [listing.id]: event.target.value }))} /></label>
+                    <button type="button" disabled={!Number.isInteger(Number(durationDays)) || Number(durationDays) < 1 || Number(durationDays) > 3650 || featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'activate', durationDays: Number(durationDays) })}>{featuredSavingId === listing.id ? 'Salvando…' : 'Ativar destaque'}</button>
+                    <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'remove' })}>Cancelar fila</button>
+                  </div>
+                </article>
+              )
+            })}
+            {!queuedFeatured.length && <p className="account-empty">A fila de destaque está vazia.</p>}
           </div>
           <h3 className="admin-available-featured-title">Imóveis aprovados disponíveis</h3>
           <div className="admin-featured-candidates">
-            {approved.filter((listing) => !listing.destaque_home).map((listing) => <article key={listing.id}><div><strong>{listing.title}</strong><span>{listing.neighborhood} · {listing.price}</span></div><button type="button" onClick={() => onToggleFeatured(listing)}><Star size={16} />Destacar</button></article>)}
-            {!approved.some((listing) => !listing.destaque_home) && <p className="account-empty">Não há outros anúncios aprovados para destacar.</p>}
+            {approved.filter((listing) => !listing.destaque_home && !listing.destaque_fila_em).map((listing) => {
+              const transaction = featuredTransactions.get(String(listing.id))
+              const transactionPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(transaction?.status)
+              const pixAttemptClosed = ['cancelled', 'canceled', 'rejected'].includes(transaction?.metadata?.pix_status)
+              const pixExpired = transactionPending
+                && Number.isFinite(Date.parse(transaction?.metadata?.pix_expires_at))
+                && Date.parse(transaction.metadata.pix_expires_at) <= validityNow
+              return <article key={listing.id}><div><strong>{listing.title}</strong><span>{listing.neighborhood} · {listing.price}</span>{transactionPending && <div className="admin-featured-billing pending"><span>{pixExpired
+                ? pixAttemptClosed ? 'Pix expirado · tentativa encerrada; nova tentativa disponível' : 'Pix expirado · reset disponível'
+                : pixAttemptClosed ? 'Pix encerrado · nova tentativa disponível' : 'Cobrança pendente · alteração cancela a tentativa'}</span><button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'reset_payment' })}>Resetar</button></div>}{transaction?.metadata?.pix_expired_at && !transactionPending && <span>Pix expirado e encerrado · nova tentativa disponível</span>}</div><button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'activate', durationDays: 7 })}><Star size={16} />{featuredSavingId === listing.id ? 'Salvando…' : 'Destacar'}</button></article>
+            })}
+            {!approved.some((listing) => !listing.destaque_home && !listing.destaque_fila_em) && <p className="account-empty">Não há outros anúncios aprovados para destacar.</p>}
           </div>
         </section>
       )}

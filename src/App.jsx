@@ -10,7 +10,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startFeaturedListingCheckout as requestFeaturedListingCheckout, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
+import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, manageFeaturedListingAsAdmin, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startFeaturedListingCheckout as requestFeaturedListingCheckout, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
 import { FeaturedListingPaymentDialog, IndividualListingPaymentDialog, ProfessionalSubscriptionPaymentDialog } from './billing/PaymentDialogs.jsx'
 import { hasValidCnpj, hasValidCpf, onlyDigits } from './billing/paymentValidation.js'
 import AdminPanel from './AdminPanel.jsx'
@@ -797,6 +797,21 @@ function App() {
   const [paymentReturnNotice, setPaymentReturnNotice] = useState(null)
   const [featuredListings, setFeaturedListings] = useState([])
   const [featuredListingsStatus, setFeaturedListingsStatus] = useState(isSupabaseConfigured ? 'loading' : 'loaded')
+  const [adminFeaturedCampaigns, setAdminFeaturedCampaigns] = useState([])
+  const [adminFeaturedTransactions, setAdminFeaturedTransactions] = useState([])
+  const [adminFeaturedLoading, setAdminFeaturedLoading] = useState(false)
+  const [adminFeaturedError, setAdminFeaturedError] = useState('')
+  const adminFeaturedCampaignsByListing = useMemo(() => (
+    new Map(adminFeaturedCampaigns.map((campaign) => [String(campaign.listing_id), campaign]))
+  ), [adminFeaturedCampaigns])
+  const adminFeaturedTransactionsByListing = useMemo(() => {
+    const transactionsByListing = new Map()
+    for (const transaction of adminFeaturedTransactions) {
+      const listingId = String(transaction.listing_id)
+      if (!transactionsByListing.has(listingId)) transactionsByListing.set(listingId, transaction)
+    }
+    return transactionsByListing
+  }, [adminFeaturedTransactions])
   const [neighborhoods, setNeighborhoods] = useState(() => isSupabaseConfigured ? [] : defaultNeighborhoods)
   const [neighborhoodsStatus, setNeighborhoodsStatus] = useState(isSupabaseConfigured ? 'loading' : 'loaded')
   const [neighborhoodsError, setNeighborhoodsError] = useState('')
@@ -1635,6 +1650,58 @@ function App() {
     loadUserListings()
     return () => { active = false }
   }, [authUser, isAdmin])
+
+  useEffect(() => {
+    if (!supabase || !authUser || !isAdmin || accountSection !== 'admin' || adminSection !== 'featured') {
+      setAdminFeaturedLoading(false)
+      return undefined
+    }
+
+    let active = true
+    let refreshing = false
+    setAdminFeaturedLoading(true)
+    setAdminFeaturedError('')
+    const loadFeaturedAdminData = async () => {
+      if (refreshing) return
+      refreshing = true
+      try {
+        const [campaignResult, transactionResult] = await Promise.all([
+          supabase.from('featured_listing_campaigns')
+            .select('id, listing_id, source, status, duration_days, queued_at, activated_at, expires_at, ended_at, billing_transaction_id')
+            .in('status', ['active', 'queued'])
+            .order('queued_at', { ascending: true }),
+          supabase.from('billing_transactions')
+            .select('id, listing_id, status, payment_method, created_at, metadata')
+            .eq('transaction_type', 'featured_listing')
+            .order('created_at', { ascending: false })
+            .limit(500),
+        ])
+        if (campaignResult.error || transactionResult.error) {
+          throw campaignResult.error || transactionResult.error
+        }
+        if (!active) return
+        setAdminFeaturedCampaigns(campaignResult.data || [])
+        setAdminFeaturedTransactions(transactionResult.data || [])
+        setAdminFeaturedError('')
+      } catch (error) {
+        console.error('Falha ao carregar campanhas e cobranças de destaque:', error)
+        if (active) setAdminFeaturedError(`Não foi possível carregar o estado dos destaques. ${error.message}`)
+      } finally {
+        refreshing = false
+        if (active) setAdminFeaturedLoading(false)
+      }
+    }
+
+    void loadFeaturedAdminData()
+    const refreshInterval = window.setInterval(() => {
+      setListingValidityNow(Date.now())
+      void loadFeaturedAdminData()
+    }, 30_000)
+    return () => {
+      active = false
+      window.clearInterval(refreshInterval)
+    }
+  }, [authUser, isAdmin, accountSection, adminSection])
 
   useEffect(() => {
     if (!routeDetailKey || !routeListingId || !supabase) {
@@ -3338,74 +3405,84 @@ function App() {
     }
   }
 
-  const toggleAdminFeatured = (listing) => {
-    const nextFeatured = !listing.destaque_home
-    const nextOrder = nextFeatured
-      ? publishedListings.reduce((highest, candidate) => (
-        candidate.destaque_home
-          ? Math.max(highest, Number(candidate.ordem_destaque) || 0)
-          : highest
-      ), 0) + 1
-      : ''
-    return saveFeaturedListing(null, listing, {
-      destaqueHome: nextFeatured,
-      ordemDestaque: nextOrder,
-    })
-  }
-
-  const moveAdminFeatured = async (listing, adjacentListing) => {
-    if (!isAdmin || !supabase || !adjacentListing || listing.id === adjacentListing.id) return
-    const originalOrder = Number(listing.ordem_destaque)
-    const adjacentOrder = Number(adjacentListing.ordem_destaque)
-    if (!Number.isInteger(originalOrder) || !Number.isInteger(adjacentOrder)) {
-      setModerationMessage('Não foi possível reorganizar os destaques: confira a ordem cadastrada.')
-      return
+  const manageAdminFeaturedListing = async (listing, management) => {
+    if (!isAdmin || !supabase || !authUser) {
+      setModerationError('Entre com uma conta administradora para alterar os destaques.')
+      return false
     }
 
     setFeaturedSavingId(listing.id)
     setModerationMessage('')
+    setModerationError('')
     try {
-      const { error: firstError } = await supabase
-        .from('listings')
-        .update({ ordem_destaque: adjacentOrder })
-        .eq('id', listing.id)
-      if (firstError) throw firstError
-
-      const { error: secondError } = await supabase
-        .from('listings')
-        .update({ ordem_destaque: originalOrder })
-        .eq('id', adjacentListing.id)
-      if (secondError) {
-        const { error: rollbackError } = await supabase
-          .from('listings')
-          .update({ ordem_destaque: originalOrder })
-          .eq('id', listing.id)
-        throw new Error(rollbackError
-          ? `${secondError.message} A restauração da ordem anterior também falhou: ${rollbackError.message}`
-          : secondError.message)
+      const result = await manageFeaturedListingAsAdmin(supabase, listing.id, management)
+      if (!result?.listing?.id) throw new Error('A operação não retornou o anúncio atualizado.')
+      const row = result.listing
+      const updatedListing = {
+        ...row,
+        coordinates: [row.latitude, row.longitude],
+        location: `${row.neighborhood}, ${row.city || 'Ipuã-SP'}`,
+        area: formatArea(row.area),
+        parking_spaces: Number(row.parking_spaces ?? row.garages) || 0,
+        owner: row.user_id === authUser.id,
       }
+      const matchesListing = (item) => String(item.id) === String(row.id)
+      setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+      setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+      setFeaturedListings((current) => {
+        const remaining = current.filter((item) => !matchesListing(item))
+        return isApprovedListing(updatedListing) && updatedListing.destaque_home
+          ? [...remaining, updatedListing]
+          : remaining
+      })
+      setFeaturedDrafts((current) => {
+        const next = { ...current }
+        delete next[listing.id]
+        return next
+      })
 
-      setPublishedListings((current) => current.map((item) => (
-        item.id === listing.id ? { ...item, ordem_destaque: adjacentOrder }
-          : item.id === adjacentListing.id ? { ...item, ordem_destaque: originalOrder }
-            : item
-      )))
-      setUserListings((current) => current.map((item) => (
-        item.id === listing.id ? { ...item, ordem_destaque: adjacentOrder }
-          : item.id === adjacentListing.id ? { ...item, ordem_destaque: originalOrder }
-            : item
-      )))
-      setFeaturedListings((current) => current.map((item) => (
-        item.id === listing.id ? { ...item, ordem_destaque: adjacentOrder }
-          : item.id === adjacentListing.id ? { ...item, ordem_destaque: originalOrder }
-            : item
-      )))
+      const [campaignResult, transactionResult] = await Promise.all([
+        supabase.from('featured_listing_campaigns')
+          .select('id, listing_id, source, status, duration_days, queued_at, activated_at, expires_at, ended_at, billing_transaction_id')
+          .in('status', ['active', 'queued'])
+          .order('queued_at', { ascending: true }),
+        supabase.from('billing_transactions')
+          .select('id, listing_id, status, payment_method, created_at, metadata')
+          .eq('transaction_type', 'featured_listing')
+          .order('created_at', { ascending: false })
+          .limit(500),
+      ])
+      if (!campaignResult.error && !transactionResult.error) {
+        setAdminFeaturedCampaigns(campaignResult.data || [])
+        setAdminFeaturedTransactions(transactionResult.data || [])
+      }
+      setModerationMessage(management.action === 'reset_payment'
+        ? 'Cobrança pendente encerrada e registrada. O destaque foi mantido.'
+        : 'Destaque atualizado. As alterações e o histórico foram salvos.')
+      return true
     } catch (error) {
-      console.error('Falha ao reorganizar os destaques da Home:', error)
-      setModerationMessage(`Não foi possível reorganizar os destaques. ${error.message}`)
+      console.error('Falha ao gerenciar destaque como administrador:', error)
+      setModerationError(`Não foi possível atualizar o destaque. ${error.message}`)
+      return false
     } finally {
       setFeaturedSavingId(null)
     }
+  }
+
+  const toggleAdminFeatured = (listing) => {
+    const hasOpenCampaign = listing.destaque_home || listing.destaque_fila_em
+    return manageAdminFeaturedListing(listing, {
+      action: hasOpenCampaign ? 'remove' : 'activate',
+      durationDays: 7,
+    })
+  }
+
+  const moveAdminFeatured = (listing, adjacentListing) => {
+    if (!adjacentListing || listing.id === adjacentListing.id) return false
+    return manageAdminFeaturedListing(listing, {
+      action: 'reorder',
+      otherListingId: adjacentListing.id,
+    })
   }
 
   const approveListing = async (listing) => {
@@ -5570,7 +5647,12 @@ function App() {
                     onDelete={(listing) => removeUserListing(listing.id)}
                     onEdit={openAnnouncementForm}
                     onToggleFeatured={toggleAdminFeatured}
+                    onManageFeatured={manageAdminFeaturedListing}
                     onMoveFeatured={moveAdminFeatured}
+                    featuredCampaigns={adminFeaturedCampaignsByListing}
+                    featuredTransactions={adminFeaturedTransactionsByListing}
+                    featuredLoading={adminFeaturedLoading}
+                    featuredError={adminFeaturedError}
                     featuredSavingId={featuredSavingId}
                     statusSavingId={statusSavingId}
                     neighborhoodDraft={neighborhoodDraft}

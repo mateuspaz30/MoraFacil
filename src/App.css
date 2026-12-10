@@ -13833,6 +13833,10 @@ dl.my-area-profile-grid > div {
   color: #173a60;
 }
 
+.admin-featured-row-info {
+  min-width: 190px;
+}
+
 .admin-featured-row > div:first-of-type span,
 .admin-featured-candidates > article > div span {
   color: #58728d;
@@ -13844,6 +13848,77 @@ dl.my-area-profile-grid > div {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.admin-featured-schedule {
+  display: grid;
+  flex: 0 1 330px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 7px;
+}
+
+.admin-featured-schedule label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #58728d;
+  font-size: 0.72rem;
+}
+
+.admin-featured-schedule input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #d5e0e9;
+  border-radius: 6px;
+  color: #173a60;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.admin-featured-schedule button {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
+.admin-featured-schedule.queued {
+  grid-template-columns: minmax(160px, 1fr) auto;
+  flex-basis: 300px;
+}
+
+.admin-featured-schedule.queued label {
+  grid-column: 1 / -1;
+}
+
+.admin-featured-schedule.queued button:last-child {
+  grid-column: auto;
+}
+
+.admin-featured-billing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  color: #607789;
+  font-size: 0.74rem;
+}
+
+.admin-featured-billing.pending {
+  color: #8a4d00;
+}
+
+.admin-featured-billing button {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-color: #dfab52;
+  color: #805000;
+  font-size: 0.72rem;
+}
+
+.admin-featured-billing-label {
+  color: #58728d;
+  font-size: 0.74rem;
 }
 
 .admin-featured-row-actions button,
@@ -14002,6 +14077,15 @@ dl.my-area-profile-grid > div {
   .admin-featured-row {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+
+  .admin-featured-row-info,
+  .admin-featured-schedule {
+    flex-basis: 100%;
+  }
+
+  .admin-featured-row-actions {
+    justify-content: flex-start;
   }
 
   .admin-featured-row-actions {

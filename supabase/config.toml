@@ -6,3 +6,6 @@ verify_jwt = true
 
 [functions.expire-professional-subscription-pix]
 verify_jwt = false
+
+[functions.admin-featured-listing-management]
+verify_jwt = true
