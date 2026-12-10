@@ -12661,6 +12661,55 @@ dl.my-area-profile-grid > div {
   grid-template-columns: minmax(0, 1fr);
 }
 
+@media (min-width: 1200px) {
+  .admin-all-listings-section .admin-listing-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .admin-all-listings-section .account-dashboard-card.standard-listing-card.admin-listing-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-items: start;
+    gap: 0;
+    padding: 10px;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-gallery {
+    grid-column: 1;
+    grid-row: 1;
+    gap: 5px;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-gallery-main {
+    aspect-ratio: 1.65;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-card-body {
+    grid-column: 1;
+    grid-row: 2;
+    gap: 6px 10px;
+    padding: 10px 2px 6px;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-card-body h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-card-body > .account-card-price {
+    white-space: nowrap;
+  }
+
+  .admin-all-listings-section .admin-listing-card .standard-listing-actions {
+    grid-column: 1;
+    grid-row: 3;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 2px 2px;
+  }
+}
+
 .account-dashboard-card.standard-listing-card.admin-listing-card {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);

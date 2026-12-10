@@ -590,7 +590,7 @@ export default function AdminPanel({
       )}
 
       {section === 'listings' && (
-        <section className="admin-section-content">
+        <section className="admin-section-content admin-all-listings-section">
           <header className="admin-section-heading"><div><h2>Todos os Anúncios</h2><p>{filteredListings.length} anúncio{filteredListings.length === 1 ? '' : 's'}</p></div></header>
           <div className="admin-listing-tools">
             <label className="admin-search"><Search size={18} /><span className="sr-only">Buscar título, anunciante ou bairro</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar título, anunciante ou bairro" /></label>
