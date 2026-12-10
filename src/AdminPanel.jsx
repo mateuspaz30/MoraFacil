@@ -634,8 +634,6 @@ export default function AdminPanel({
         <section className="admin-section-content">
           <header className="admin-section-heading"><div><h2>Destaques da Home</h2><p>Organize os imóveis destacados na página inicial.</p></div></header>
           {featuredError && <div className="my-area-feedback error" role="alert"><span>{featuredError}</span><button type="button" disabled={featuredLoading} onClick={onRetryFeatured}><RefreshCw size={16} aria-hidden="true" />Tentar novamente</button></div>}
-          {moderationError && <p className="my-area-feedback error" role="alert">{moderationError}</p>}
-          {moderationMessage && <p className="my-area-feedback" role="status">{moderationMessage}</p>}
           {featuredLoading && <p className="account-empty" role="status">Carregando campanhas e cobranças…</p>}
           <div className="admin-featured-list">
             {featured.map((listing, index) => {
