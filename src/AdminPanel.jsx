@@ -124,6 +124,25 @@ class FeaturedSectionErrorBoundary extends Component {
   }
 }
 
+function FeaturedCandidateImage({ listing }) {
+  const image = getListingImages(listing)[0]
+  const [imageFailed, setImageFailed] = useState(false)
+
+  if (!image || imageFailed) {
+    return <ListingImagePlaceholder className="admin-featured-candidate-image" />
+  }
+
+  return (
+    <img
+      className="admin-featured-candidate-image"
+      src={image}
+      alt={`${listing.title}, foto principal`}
+      loading="lazy"
+      onError={() => setImageFailed(true)}
+    />
+  )
+}
+
 function AdminListingCard({
   listing,
   owner,
@@ -734,9 +753,21 @@ export default function AdminPanel({
               const pixExpired = transactionPending
                 && Number.isFinite(Date.parse(transaction?.metadata?.pix_expires_at))
                 && Date.parse(transaction.metadata.pix_expires_at) <= validityNow
-              return <article key={listing.id}><div><strong>{listing.title}</strong><span>{listing.neighborhood} · {listing.price}</span>{transactionPending && <div className="admin-featured-billing pending"><span>{pixExpired
-                ? pixAttemptClosed ? 'Pix expirado · tentativa encerrada; nova tentativa disponível' : 'Pix expirado · reset disponível'
-                : pixAttemptClosed ? 'Pix encerrado · nova tentativa disponível' : 'Cobrança pendente · alteração cancela a tentativa'}</span><button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'reset_payment' })}>Resetar</button></div>}{transaction?.metadata?.pix_expired_at && !transactionPending && <span>Pix expirado e encerrado · nova tentativa disponível</span>}</div><button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'activate', durationDays: 7 })}><Star size={16} />{featuredSavingId === listing.id ? 'Salvando…' : 'Destacar'}</button></article>
+              const mainImage = getListingImages(listing)[0]
+              return (
+                <article key={listing.id}>
+                  <FeaturedCandidateImage key={`${listing.id}-${mainImage || 'sem-foto'}`} listing={listing} />
+                  <div>
+                    <strong>{listing.title}</strong>
+                    <span>{listing.neighborhood} · {listing.price}</span>
+                    {transactionPending && <div className="admin-featured-billing pending"><span>{pixExpired
+                      ? pixAttemptClosed ? 'Pix expirado · tentativa encerrada; nova tentativa disponível' : 'Pix expirado · reset disponível'
+                      : pixAttemptClosed ? 'Pix encerrado · nova tentativa disponível' : 'Cobrança pendente · alteração cancela a tentativa'}</span><button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'reset_payment' })}>Resetar</button></div>}
+                    {transaction?.metadata?.pix_expired_at && !transactionPending && <span>Pix expirado e encerrado · nova tentativa disponível</span>}
+                  </div>
+                  <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'activate', durationDays: 7 })}><Star size={16} />{featuredSavingId === listing.id ? 'Salvando…' : 'Destacar'}</button>
+                </article>
+              )
             })}
             {!approved.some((listing) => !listing.destaque_home && !listing.destaque_fila_em) && <p className="account-empty">Não há outros anúncios aprovados para destacar.</p>}
           </div>

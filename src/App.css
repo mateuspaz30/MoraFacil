@@ -13824,6 +13824,20 @@ dl.my-area-profile-grid > div {
   object-fit: cover;
 }
 
+.admin-featured-candidates > article {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+}
+
+.admin-featured-candidates > article > .admin-featured-candidate-image {
+  display: block;
+  width: 74px;
+  height: 58px;
+  min-width: 0;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
 .admin-featured-row > div:first-of-type,
 .admin-featured-candidates > article > div {
   display: grid;
@@ -14077,6 +14091,22 @@ dl.my-area-profile-grid > div {
   .admin-featured-row {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+
+  .admin-featured-candidates > article {
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 10px;
+  }
+
+  .admin-featured-candidates > article > .admin-featured-candidate-image {
+    width: 64px;
+    height: 56px;
+  }
+
+  .admin-featured-candidates > article > button {
+    grid-column: 2;
+    justify-self: start;
   }
 
   .admin-featured-row-info,
