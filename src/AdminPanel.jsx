@@ -55,10 +55,12 @@ const toDateTimeInput = (value) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-const subscriptionStatusLabel = (subscription) => {
+const subscriptionStatusLabel = (subscription, plan) => {
   if (!subscription) return 'Sem plano ativo'
   if (subscription.status === 'active' && subscription.payment_status === 'isento') return 'Ativo sem cobrança'
-  if (subscription.status === 'active' && subscription.payment_status === 'cortesia_admin') return 'Ativo como cortesia/teste'
+  if (subscription.status === 'active' && subscription.payment_status === 'cortesia_admin') {
+    return plan?.plan_kind === 'paid' ? 'Ativo pelo administrador' : 'Ativo como cortesia/teste'
+  }
   return ({
     inactive: 'Inativo',
     pending_payment: 'Pendente de pagamento',
@@ -801,6 +803,7 @@ export default function AdminPanel({
               {users.map((user) => {
                 const isProfessional = ['corretor', 'imobiliaria'].includes(user.userType)
                 const subscription = subscriptionsByUser.get(user.id)
+                const assignedPlan = billingPlans.find((plan) => plan.id === subscription?.plan_id)
                 const eligiblePlans = billingPlans.filter((plan) => plan.account_type === user.userType && plan.active)
                 const selectedPlanId = selectedPlanByUser[user.id] ?? subscription?.pending_plan_id ?? subscription?.plan_id ?? ''
                 const selectedPlan = eligiblePlans.find((plan) => plan.id === selectedPlanId)
@@ -843,16 +846,16 @@ export default function AdminPanel({
                         </div>
                         <div className="admin-user-plan-details">
                           <div className="admin-user-plan-status">
-                            <span className={`admin-user-plan-status-badge ${subscription?.status || 'inactive'}`}>{subscriptionStatusLabel(subscription)}</span>
+                            <span className={`admin-user-plan-status-badge ${subscription?.status || 'inactive'}`}>{subscriptionStatusLabel(subscription, assignedPlan)}</span>
                             {subscription?.current_period_ends_at && <span className="admin-user-plan-expiry">Vencimento: {formatLongDate(subscription.current_period_ends_at)}</span>}
                             {subscription?.pending_plan_id && <small>Pagamento pendente para: {billingPlans.find((plan) => plan.id === subscription.pending_plan_id)?.name || 'plano selecionado'}</small>}
                           </div>
                           <div className="admin-user-plan-actions">
-                            <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId, selectedPlan?.plan_kind !== 'paid')}>
+                            <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId)}>
                               {billingSavingId === user.id
                                 ? 'Salvando…'
                                 : selectedPlan?.plan_kind === 'paid'
-                                  ? 'Atribuir aguardando pagamento'
+                                  ? 'Ativar plano pelo admin'
                                   : 'Ativar teste/cortesia'}
                             </button>
                             {subscription && subscription.status !== 'suspended' && <button className="secondary" type="button" disabled={billingLoading || billingSavingId === user.id} onClick={() => onSuspendPlan(user.id)}>

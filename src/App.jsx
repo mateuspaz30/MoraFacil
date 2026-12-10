@@ -10,7 +10,7 @@ import 'leaflet/dist/leaflet.css'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getIndividualListingDaysRemaining, getListingImages, getListingPropertyType, getListingPurpose, getListingPurposeLabel, INDIVIDUAL_LISTING_VALIDITY_DAYS, isIndividualListingExpired, isListingPubliclyAvailable, purposeColors } from './listingPresentation.js'
-import { assignProfessionalPlan, expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, manageFeaturedListingAsAdmin, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startFeaturedListingCheckout as requestFeaturedListingCheckout, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
+import { expireProfessionalSubscriptionPix, loadAdminBillingData, loadProfessionalBillingData, manageFeaturedListingAsAdmin, reconcileIndividualListingPayment, releaseListingWithoutCharge, replaceProfessionalSubscriptionPix, requestIndividualListingReactivation, startFeaturedListingCheckout as requestFeaturedListingCheckout, startIndividualListingCheckout, startProfessionalSubscriptionCheckout, suspendProfessionalPlan, updateProfessionalPlan } from './billing/billingService.js'
 import { FeaturedListingPaymentDialog, IndividualListingPaymentDialog, ProfessionalSubscriptionPaymentDialog } from './billing/PaymentDialogs.jsx'
 import { hasValidCnpj, hasValidCpf, onlyDigits } from './billing/paymentValidation.js'
 import AdminPanel from './AdminPanel.jsx'
@@ -3549,20 +3549,33 @@ function App() {
     }
   }
 
-  const assignAdminProfessionalPlan = async (userId, planId, activateWithoutCharge = true) => {
+  const assignAdminProfessionalPlan = async (userId, planId) => {
     if (!supabase || !isAdmin || !planId) return
     setAdminBillingSavingId(userId)
     setAdminBillingError('')
     setAdminBillingMessage('')
     try {
-      const subscription = await assignProfessionalPlan(supabase, userId, planId, activateWithoutCharge)
+      const { data, error } = await supabase.functions.invoke('admin-management', {
+        body: {
+          action: 'assign-professional-plan',
+          targetUserId: userId,
+          planId,
+        },
+      })
+      if (error) {
+        const response = error.context
+        const responseBody = response instanceof Response ? await response.clone().json().catch(() => null) : null
+        throw new Error(responseBody?.error || error.message)
+      }
+      if (data?.error) throw new Error(data.error)
+      const subscription = data?.subscription
+      if (!subscription) throw new Error('A função administrativa não retornou os dados da assinatura.')
       setAdminBillingSubscriptions((current) => [
         ...current.filter((item) => item.user_id !== userId),
         subscription,
       ])
-      setAdminBillingMessage(activateWithoutCharge
-        ? 'Plano teste/cortesia atribuído e ativado.'
-        : 'Plano atribuído. A ativação depende da confirmação do pagamento.')
+      const planName = adminBillingPlans.find((plan) => plan.id === planId)?.name || 'Plano selecionado'
+      setAdminBillingMessage(`${planName} atribuído e ativado diretamente pelo administrador.`)
     } catch (error) {
       console.error('Falha ao atribuir plano profissional:', error)
       setAdminBillingError(`Não foi possível atribuir o plano. ${error.message}`)
