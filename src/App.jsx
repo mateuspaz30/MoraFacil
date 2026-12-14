@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
-import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronRight, Clock3, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, Ruler, Search, Settings2, Share2, Shield, Star, Store, Tag, Trash2, User } from 'lucide-react'
+import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Camera, Car, ChartNoAxesColumn, Check, ChevronDown, ChevronRight, Clock3, CreditCard, Eye, ExternalLink, Globe2, Heart, Home, House, Info, LandPlot, Leaf, Lightbulb, MapPin, MoreHorizontal, Pencil, Phone, Plus, Ruler, Search, Settings2, Share2, Shield, Star, Store, Tag, Trash2, User } from 'lucide-react'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/700.css'
 import '@fontsource/inter/800.css'
@@ -766,6 +766,7 @@ function App() {
       return []
     }
   })
+  const [listingProgressExpanded, setListingProgressExpanded] = useState({})
   const [userListingsLoadedFor, setUserListingsLoadedFor] = useState(() => isSupabaseConfigured ? '' : 'local')
   const [publishedListings, setPublishedListings] = useState([])
   const [adminReviewListings, setAdminReviewListings] = useState([])
@@ -5937,6 +5938,8 @@ function App() {
                           : listingApproved
                             ? 2
                             : 1
+                        const progressExpanded = listingProgressExpanded[item.id]
+                          ?? !['published', 'completed'].includes(statusKey)
                         const createdAt = item.created_at && !Number.isNaN(new Date(item.created_at).getTime())
                           ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(item.created_at))
                           : 'Data não informada'
@@ -5988,25 +5991,40 @@ function App() {
                                   {propertyType.key === 'terreno' ? `Área total: ${formatArea(item.area)}` : formatArea(item.area)}
                                 </span>
                               </div>
-                              <ol className="standard-listing-progress" aria-label="Etapas do anúncio">
-                                {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
-                                  const isPublished = listingApproved && index === 2
-                                  const isComplete = index < listingProgressStep || isPublished
-                                  const isCurrent = index === listingProgressStep && !listingApproved
-                                  return (
-                                    <li
-                                      key={step}
-                                      className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
-                                      aria-current={isCurrent ? 'step' : undefined}
-                                    >
-                                      <span className="standard-listing-progress-indicator">
-                                        {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
-                                      </span>
-                                      <span className="standard-listing-progress-label">{step}</span>
-                                    </li>
-                                  )
-                                })}
-                              </ol>
+                              <button
+                                type="button"
+                                className="standard-listing-progress-toggle"
+                                aria-expanded={progressExpanded}
+                                aria-controls={`listing-progress-${item.id}`}
+                                onClick={() => setListingProgressExpanded((current) => ({
+                                  ...current,
+                                  [item.id]: !progressExpanded,
+                                }))}
+                              >
+                                <span>Status: {getListingStatusLabel(item)}</span>
+                                <ChevronDown size={18} aria-hidden="true" />
+                              </button>
+                              {progressExpanded && (
+                                <ol id={`listing-progress-${item.id}`} className="standard-listing-progress" aria-label="Etapas do anúncio">
+                                  {['Pagamento confirmado', 'Em análise', 'Publicado'].map((step, index) => {
+                                    const isPublished = listingApproved && index === 2
+                                    const isComplete = index < listingProgressStep || isPublished
+                                    const isCurrent = index === listingProgressStep && !listingApproved
+                                    return (
+                                      <li
+                                        key={step}
+                                        className={`${isComplete ? 'is-complete ' : ''}${isCurrent ? 'is-current ' : ''}${isPublished ? 'is-published' : ''}`.trim()}
+                                        aria-current={isCurrent ? 'step' : undefined}
+                                      >
+                                        <span className="standard-listing-progress-indicator">
+                                          {isComplete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : isCurrent ? <i aria-hidden="true" /> : null}
+                                        </span>
+                                        <span className="standard-listing-progress-label">{step}</span>
+                                      </li>
+                                    )
+                                  })}
+                                </ol>
+                              )}
                               <p className={`standard-listing-date${daysRemaining !== null && statusKey === 'published' ? ' has-validity' : ''}`}>
                                 <CalendarDays size={17} strokeWidth={2} aria-hidden="true" />
                                 <span>Cadastrado em {createdAt}</span>
