@@ -11,7 +11,6 @@ import {
   CircleX,
   Clock3,
   Eye,
-  Image as ImageIcon,
   MapPin,
   Pause,
   Pencil,
@@ -44,10 +43,6 @@ const formatDate = (value) => value && !Number.isNaN(new Date(value).getTime())
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(new Date(value))
   : 'Data não informada'
 
-const formatLongDate = (value) => value && !Number.isNaN(new Date(value).getTime())
-  ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value))
-  : 'Data não informada'
-
 const toDateTimeInput = (value) => {
   const date = value ? new Date(value) : null
   if (!date || Number.isNaN(date.getTime())) return ''
@@ -55,12 +50,10 @@ const toDateTimeInput = (value) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-const subscriptionStatusLabel = (subscription, plan) => {
+const subscriptionStatusLabel = (subscription) => {
   if (!subscription) return 'Sem plano ativo'
   if (subscription.status === 'active' && subscription.payment_status === 'isento') return 'Ativo sem cobrança'
-  if (subscription.status === 'active' && subscription.payment_status === 'cortesia_admin') {
-    return plan?.plan_kind === 'paid' ? 'Ativo pelo administrador' : 'Ativo como cortesia/teste'
-  }
+  if (subscription.status === 'active' && subscription.payment_status === 'cortesia_admin') return 'Ativo como cortesia/teste'
   return ({
     inactive: 'Inativo',
     pending_payment: 'Pendente de pagamento',
@@ -184,16 +177,7 @@ function AdminListingCard({
 
   return (
     <article className="account-dashboard-card standard-listing-card admin-listing-card">
-      <StandardListingGallery
-        listing={listing}
-        purpose={purpose}
-        emptyPlaceholder={(
-          <>
-            <div className="admin-listing-empty-photo"><ImageIcon size={20} aria-hidden="true" /><span>Sem foto</span></div>
-            <ListingImagePlaceholder className="admin-listing-empty-photo-mobile" />
-          </>
-        )}
-      />
+      <StandardListingGallery listing={listing} purpose={purpose} />
       <div className="standard-listing-card-body">
         <h3>{listing.title}</h3>
         <p className="standard-listing-location"><MapPin size={16} aria-hidden="true" />{listing.neighborhood}, {listing.city || 'Ipuã-SP'}</p>
@@ -207,15 +191,13 @@ function AdminListingCard({
               </span>
             ))}
         </div>
-        <div className="admin-listing-status-billing">
-          <span className={`standard-listing-status ${listingStatus}`}><i aria-hidden="true" /><CircleCheck size={15} aria-hidden="true" />{statusLabel(listing, validityNow)}</span>
-          {listing.billing_status && (
-            <p className="admin-listing-billing-state">
-              Cobrança: {BILLING_STATUS_LABELS[listing.billing_status] || listing.billing_status}
-              {listing.billing_status === 'pendente_pagamento' && ' · R$ 4,90'}
-            </p>
-          )}
-        </div>
+        <span className={`standard-listing-status ${listingStatus}`}><i aria-hidden="true" /><CircleCheck size={15} aria-hidden="true" />{statusLabel(listing, validityNow)}</span>
+        {listing.billing_status && (
+          <p className="admin-listing-billing-state">
+            Cobrança: {BILLING_STATUS_LABELS[listing.billing_status] || listing.billing_status}
+            {listing.billing_status === 'pendente_pagamento' && ' · R$ 4,90'}
+          </p>
+        )}
         <p className="standard-listing-date"><CalendarDays size={17} aria-hidden="true" />Enviado em {formatDate(listing.created_at)}</p>
         {listing.motivo_reprovacao && <p className="admin-listing-rejection">{listing.motivo_reprovacao}</p>}
       </div>
@@ -443,7 +425,6 @@ export default function AdminPanel({
   const [previewListing, setPreviewListing] = useState(null)
   const [previewUser, setPreviewUser] = useState(null)
   const [selectedPlanByUser, setSelectedPlanByUser] = useState({})
-  const [selectedBillingPeriodByUser, setSelectedBillingPeriodByUser] = useState({})
   const [billingPlanDrafts, setBillingPlanDrafts] = useState({})
   const [featuredScheduleDrafts, setFeaturedScheduleDrafts] = useState({})
   const [featuredDurationDrafts, setFeaturedDurationDrafts] = useState({})
@@ -609,7 +590,7 @@ export default function AdminPanel({
       )}
 
       {section === 'listings' && (
-        <section className="admin-section-content admin-all-listings-section">
+        <section className="admin-section-content">
           <header className="admin-section-heading"><div><h2>Todos os Anúncios</h2><p>{filteredListings.length} anúncio{filteredListings.length === 1 ? '' : 's'}</p></div></header>
           <div className="admin-listing-tools">
             <label className="admin-search"><Search size={18} /><span className="sr-only">Buscar título, anunciante ou bairro</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar título, anunciante ou bairro" /></label>
@@ -800,92 +781,42 @@ export default function AdminPanel({
           {usersError && <p className="my-area-feedback error" role="alert">{usersError}</p>}
           {usersMessage && <p className="my-area-feedback" role="status">{usersMessage}</p>}
           {usersLoading ? <p className="account-empty" role="status">Carregando usuários…</p> : users.length ? (
-            <div className="admin-user-card-list">
-              {users.map((user) => {
-                const isProfessional = ['corretor', 'imobiliaria'].includes(user.userType)
-                const subscription = subscriptionsByUser.get(user.id)
-                const assignedPlan = billingPlans.find((plan) => plan.id === subscription?.plan_id)
-                const eligiblePlans = billingPlans.filter((plan) => plan.account_type === user.userType && plan.active)
-                const selectedPlanId = selectedPlanByUser[user.id] ?? subscription?.pending_plan_id ?? subscription?.plan_id ?? ''
-                const selectedBillingPeriod = selectedBillingPeriodByUser[user.id] ?? 'monthly'
-                const selectedPlan = eligiblePlans.find((plan) => plan.id === selectedPlanId)
-                const displayName = user.name || 'Não informado'
-                const initials = (user.name || user.email || '?')
-                  .trim()
-                  .split(/\s+/)
-                  .slice(0, 2)
-                  .map((part) => part.charAt(0))
-                  .join('')
-                  .toLocaleUpperCase('pt-BR')
-                return (
-                  <article className={`admin-user-card${isProfessional ? ' has-plan' : ''}`} key={user.id}>
-                    <header className="admin-user-card-header">
-                      <span className="admin-user-avatar" aria-hidden="true">{initials}</span>
-                      <div className="admin-user-identity">
-                        <div className="admin-user-name-row">
-                          <h3>{displayName}</h3>
-                          <span className="admin-user-type-badge">{user.typeLabel || 'Não informado'}</span>
-                          {user.isAdmin && <span className="admin-user-admin-badge"><Shield size={13} aria-hidden="true" />Admin</span>}
-                        </div>
-                        <p className="admin-user-email">{user.email}</p>
+            <div className="admin-table-scroll">
+              <table className="my-area-listings-table admin-data-table">
+                <thead><tr><th>Nome</th><th>E-mail</th><th>Tipo</th><th>Plano profissional</th><th>Administrador</th><th>Cadastro</th><th>Ações</th></tr></thead>
+                <tbody>{users.map((user) => <tr key={user.id}>
+                  <td>{user.name || 'Não informado'}</td><td>{user.email}</td><td>{user.typeLabel || 'Não informado'}</td>
+                  <td>{['corretor', 'imobiliaria'].includes(user.userType) ? (() => {
+                    const subscription = subscriptionsByUser.get(user.id)
+                    const eligiblePlans = billingPlans.filter((plan) => plan.account_type === user.userType && plan.active)
+                    const selectedPlanId = selectedPlanByUser[user.id] ?? subscription?.pending_plan_id ?? subscription?.plan_id ?? ''
+                    const selectedPlan = eligiblePlans.find((plan) => plan.id === selectedPlanId)
+                    return (
+                      <div className="admin-user-plan-control">
+                        <select aria-label={`Plano de ${user.name || user.email}`} value={selectedPlanId} onChange={(event) => setSelectedPlanByUser((current) => ({ ...current, [user.id]: event.target.value }))} disabled={billingLoading || billingSavingId === user.id}>
+                          <option value="">Selecione um plano</option>
+                          {eligiblePlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.plan_code || plan.id} · {plan.name} · {planKindLabel(plan.plan_kind)} · até {plan.active_listing_limit} anúncios</option>)}
+                        </select>
+                        <small>{subscriptionStatusLabel(subscription)}</small>
+                        {subscription?.pending_plan_id && <small>Pagamento pendente para: {billingPlans.find((plan) => plan.id === subscription.pending_plan_id)?.name || 'plano selecionado'}</small>}
+                        {subscription?.current_period_ends_at && <small>Vencimento: {formatDate(subscription.current_period_ends_at)}</small>}
+                        <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId, selectedPlan?.plan_kind !== 'paid')}>
+                          {billingSavingId === user.id
+                            ? 'Salvando…'
+                            : selectedPlan?.plan_kind === 'paid'
+                              ? 'Atribuir aguardando pagamento'
+                              : 'Ativar teste/cortesia'}
+                        </button>
+                        {subscription && subscription.status !== 'suspended' && <button className="secondary" type="button" disabled={billingLoading || billingSavingId === user.id} onClick={() => onSuspendPlan(user.id)}>
+                          {billingSavingId === user.id ? 'Salvando…' : 'Suspender plano'}
+                        </button>}
                       </div>
-                      <p className="admin-user-created">Cadastro: <time dateTime={user.createdAt || undefined}>{formatLongDate(user.createdAt)}</time></p>
-                    </header>
-                    {isProfessional && (
-                      <section className="admin-user-plan-card" aria-label={`Plano profissional de ${displayName}`}>
-                        <div className="admin-user-plan-select-row">
-                          <label htmlFor={`admin-user-plan-${user.id}`}>Plano profissional:</label>
-                          <select
-                            id={`admin-user-plan-${user.id}`}
-                            aria-label={`Plano de ${displayName}`}
-                            value={selectedPlanId}
-                            onChange={(event) => setSelectedPlanByUser((current) => ({ ...current, [user.id]: event.target.value }))}
-                            disabled={billingLoading || billingSavingId === user.id}
-                          >
-                            <option value="">Selecione um plano</option>
-                            {eligiblePlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.plan_code || plan.id} · {plan.name} · {planKindLabel(plan.plan_kind)} · até {plan.active_listing_limit} anúncios</option>)}
-                          </select>
-                          <label htmlFor={`admin-user-period-${user.id}`}>Periodicidade:</label>
-                          <select
-                            id={`admin-user-period-${user.id}`}
-                            aria-label={`Periodicidade do plano de ${displayName}`}
-                            value={selectedBillingPeriod}
-                            onChange={(event) => setSelectedBillingPeriodByUser((current) => ({ ...current, [user.id]: event.target.value }))}
-                            disabled={billingLoading || billingSavingId === user.id}
-                          >
-                            <option value="monthly">Mensal</option>
-                            <option value="quarterly">Trimestral</option>
-                            <option value="annual">Anual</option>
-                          </select>
-                        </div>
-                        <div className="admin-user-plan-details">
-                          <div className="admin-user-plan-status">
-                            <span className={`admin-user-plan-status-badge ${subscription?.status || 'inactive'}`}>{subscriptionStatusLabel(subscription, assignedPlan)}</span>
-                            {subscription?.current_period_ends_at && <span className="admin-user-plan-expiry">Vencimento: {formatLongDate(subscription.current_period_ends_at)}</span>}
-                            {subscription?.pending_plan_id && <small>Pagamento pendente para: {billingPlans.find((plan) => plan.id === subscription.pending_plan_id)?.name || 'plano selecionado'}</small>}
-                          </div>
-                          <div className="admin-user-plan-actions">
-                            <button type="button" disabled={!selectedPlanId || billingLoading || billingSavingId === user.id} onClick={() => onAssignPlan(user.id, selectedPlanId, selectedBillingPeriod)}>
-                              {billingSavingId === user.id
-                                ? 'Salvando…'
-                                : selectedPlan?.plan_kind === 'paid'
-                                  ? 'Ativar plano pelo admin'
-                                  : 'Ativar teste/cortesia'}
-                            </button>
-                            {subscription && subscription.status !== 'suspended' && <button className="secondary" type="button" disabled={billingLoading || billingSavingId === user.id} onClick={() => onSuspendPlan(user.id)}>
-                              {billingSavingId === user.id ? 'Salvando…' : 'Suspender plano'}
-                            </button>}
-                          </div>
-                        </div>
-                      </section>
-                    )}
-                    <footer className="admin-user-card-actions">
-                      <button type="button" title={`Visualizar ${displayName}`} onClick={() => setPreviewUser(user)}><Eye size={16} aria-hidden="true" />Visualizar</button>
-                      {user.id !== currentUserId && <button type="button" disabled={usersActionId === user.id} onClick={() => onToggleAdmin(user)}>{usersActionId === user.id ? 'Aguarde…' : user.isAdmin ? <><X size={15} aria-hidden="true" />Remover admin</> : <><Shield size={15} aria-hidden="true" />Tornar admin</>}</button>}
-                    </footer>
-                  </article>
-                )
-              })}
+                    )
+                  })() : '—'}</td>
+                  <td>{user.isAdmin ? 'Sim' : 'Não'}</td><td>{formatDate(user.createdAt)}</td>
+                  <td className="admin-table-actions"><button type="button" title={`Visualizar ${user.name || user.email}`} onClick={() => setPreviewUser(user)}><Eye size={16} />Visualizar</button>{user.id !== currentUserId && <button type="button" disabled={usersActionId === user.id} onClick={() => onToggleAdmin(user)}>{usersActionId === user.id ? 'Aguarde…' : user.isAdmin ? <><X size={15} />Remover admin</> : <><Shield size={15} />Tornar admin</>}</button>}</td>
+                </tr>)}</tbody>
+              </table>
             </div>
           ) : !usersError && <p className="account-empty">Nenhum usuário encontrado.</p>}
         </section>

@@ -2256,7 +2256,9 @@ function App() {
       })
       if (postalCode) params.set('postalcode', postalCode)
 
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`)
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+        signal: AbortSignal.timeout(12_000),
+      })
       if (!response.ok) throw new Error(`Serviço de localização indisponível (HTTP ${response.status}).`)
       const results = await response.json()
       const result = Array.isArray(results) ? results[0] : null
@@ -2297,141 +2299,145 @@ function App() {
       return
     }
     setAnnouncementSubmitting(true)
-    const cityCenter = cityCoordinates[announcement.city] || neighborhoodCoordinates[announcement.neighborhood] || mapCenter
-    let coordinates = originalListing?.coordinates || announcementCoordinates || cityCenter
+    try {
+      const cityCenter = cityCoordinates[announcement.city] || neighborhoodCoordinates[announcement.neighborhood] || mapCenter
+      let coordinates = originalListing?.coordinates || announcementCoordinates || cityCenter
 
-    if (!locationConfirmed && !isEditingListing) {
-      const located = await locateAnnouncement()
-      if (located) {
+      if (!locationConfirmed && !isEditingListing) {
+        const located = await locateAnnouncement()
+        if (!located) return
         coordinates = located.coordinates
-      } else {
-        setAnnouncementSubmitting(false)
-        return
       }
-    }
 
-    const listing = {
-      ...announcement,
-      ...(originalListing ? {
-        city: originalListing.city,
-        cep: originalListing.cep,
-        number: originalListing.number,
-        street: originalListing.street,
-        neighborhood: originalListing.neighborhood,
-        address: originalListing.address,
-        location: originalListing.location || `${originalListing.neighborhood}, ${originalListing.city}`,
-        coordinates: originalListing.coordinates || coordinates,
-      } : {}),
-      id: editingListingId || `user-${Date.now()}`,
-      price: announcement.type === 'aluguel' ? `R$ ${announcement.price}/mês` : `R$ ${announcement.price}`,
-      location: originalListing?.location || `${originalListing?.neighborhood || announcement.neighborhood}, ${originalListing?.city || announcement.city}`,
-      bedrooms: Number.parseInt(announcement.bedrooms, 10) || 0,
-      parking_spaces: Number.parseInt(announcement.parking_spaces, 10) || 0,
-      area: formatArea(announcement.area),
-      property_category: announcementCategory === 'Chácara' ? 'chacara' : announcementCategory.toLocaleLowerCase('pt-BR').replaceAll(' ', '_'),
-      purpose: announcement.type === 'aluguel' ? 'aluguel' : 'venda',
-      status: 'em_analise',
-      motivo_reprovacao: null,
-      coordinates: originalListing?.coordinates || coordinates,
-      address: originalListing?.address || `${originalListing?.street || announcement.street}, ${originalListing?.number || announcement.number}`,
-      image: announcementPhotos[0]?.url || null,
-      images: announcementPhotos.map((photo) => photo.url),
-      owner: true,
-    }
-
-    if (isSupabaseConfigured && authUser) {
-      const databaseListing = {
-        user_id: editingListingId && listing.user_id ? listing.user_id : authUser.id,
-        city: listing.city,
-        cep: listing.cep,
-        number: listing.number,
-        street: listing.street,
-        title: listing.title,
-        type: listing.type,
-        property_category: listing.property_category,
-        purpose: listing.purpose,
-        status: listing.status,
-        motivo_reprovacao: listing.motivo_reprovacao,
-        price: listing.price,
-        bedrooms: listing.bedrooms,
-        bathrooms: Number.parseInt(announcement.bathrooms, 10) || 0,
+      const listing = {
+        ...announcement,
+        ...(originalListing ? {
+          city: originalListing.city,
+          cep: originalListing.cep,
+          number: originalListing.number,
+          street: originalListing.street,
+          neighborhood: originalListing.neighborhood,
+          address: originalListing.address,
+          location: originalListing.location || `${originalListing.neighborhood}, ${originalListing.city}`,
+          coordinates: originalListing.coordinates || coordinates,
+        } : {}),
+        id: editingListingId || `user-${Date.now()}`,
+        price: announcement.type === 'aluguel' ? `R$ ${announcement.price}/mês` : `R$ ${announcement.price}`,
+        location: originalListing?.location || `${originalListing?.neighborhood || announcement.neighborhood}, ${originalListing?.city || announcement.city}`,
+        bedrooms: Number.parseInt(announcement.bedrooms, 10) || 0,
         parking_spaces: Number.parseInt(announcement.parking_spaces, 10) || 0,
-        area: Number.parseInt(announcement.area, 10) || 0,
-        neighborhood: listing.neighborhood,
-        address: listing.address,
-        description: listing.description,
-        image: listing.image,
-        images: listing.images,
-        advertiser: listing.advertiser,
-        phone: listing.phone,
-        latitude: coordinates[0],
-        longitude: coordinates[1],
+        area: formatArea(announcement.area),
+        property_category: announcementCategory === 'Chácara' ? 'chacara' : announcementCategory.toLocaleLowerCase('pt-BR').replaceAll(' ', '_'),
+        purpose: announcement.type === 'aluguel' ? 'aluguel' : 'venda',
+        status: 'em_analise',
+        motivo_reprovacao: null,
+        coordinates: originalListing?.coordinates || coordinates,
+        address: originalListing?.address || `${originalListing?.street || announcement.street}, ${originalListing?.number || announcement.number}`,
+        image: announcementPhotos[0]?.url || null,
+        images: announcementPhotos.map((photo) => photo.url),
+        owner: true,
       }
-      const query = editingListingId
-        ? supabase.from('listings').update(databaseListing).eq('id', editingListingId)
-        : supabase.from('listings').insert(databaseListing)
-      let savedListing
-      try {
-        const { data, error } = await query.select('id, billing_status').single()
-        if (error) throw error
-        savedListing = data
-      } catch (requestError) {
-        const missingFormColumns = /(images|property_category|purpose)/i.test(requestError.message || '')
-          && /(column|schema cache|does not exist|could not find)/i.test(requestError.message || '')
-        const missingBillingSchema = /(billing_status|billing_transactions|billing_plans)/i.test(requestError.message || '')
-          && /(column|schema cache|does not exist|could not find)/i.test(requestError.message || '')
-        setAnnouncementError(missingFormColumns
-          ? `O banco ainda não tem as colunas do novo formulário. Execute supabase/migrations/20261001_add_listing_image_gallery.sql no SQL Editor do Supabase. Detalhe: ${requestError.message}`
-          : missingBillingSchema
-            ? `O banco ainda não tem a estrutura de cobrança. Execute supabase/migrations/20261204_billing_foundation.sql no Supabase. Detalhe: ${requestError.message}`
-            : `Não foi possível cadastrar o imóvel. ${requestError.message || 'verifique sua conexão e tente novamente.'}`)
-        setAnnouncementSubmitting(false)
-        return
-      }
-      if (!editingListingId && savedListing.billing_status === 'pendente_pagamento') {
-        const { data: billingTransaction, error: billingTransactionError } = await supabase
-          .from('billing_transactions')
-          .select('amount_cents')
-          .eq('listing_id', savedListing.id)
-          .eq('user_id', authUser.id)
-          .eq('transaction_type', 'individual_listing')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        if (billingTransactionError) {
-          console.error('Falha ao carregar o valor da cobrança do novo anúncio:', billingTransactionError)
+
+      if (isSupabaseConfigured && authUser) {
+        const databaseListing = {
+          user_id: editingListingId && listing.user_id ? listing.user_id : authUser.id,
+          city: listing.city,
+          cep: listing.cep,
+          number: listing.number,
+          street: listing.street,
+          title: listing.title,
+          type: listing.type,
+          property_category: listing.property_category,
+          purpose: listing.purpose,
+          status: listing.status,
+          motivo_reprovacao: listing.motivo_reprovacao,
+          price: listing.price,
+          bedrooms: listing.bedrooms,
+          bathrooms: Number.parseInt(announcement.bathrooms, 10) || 0,
+          parking_spaces: Number.parseInt(announcement.parking_spaces, 10) || 0,
+          area: Number.parseInt(announcement.area, 10) || 0,
+          neighborhood: listing.neighborhood,
+          address: listing.address,
+          description: listing.description,
+          image: listing.image,
+          images: listing.images,
+          advertiser: listing.advertiser,
+          phone: listing.phone,
+          latitude: coordinates[0],
+          longitude: coordinates[1],
         }
-        const configuredAmountCents = Number(billingTransaction?.amount_cents)
-        setAnnouncementSuccessPayment({
-          listing: {
-            ...(normalizedListings.find((item) => String(item.id) === String(savedListing.id)) || listing),
-            id: savedListing.id,
-            billing_status: savedListing.billing_status,
-          },
-          amountCents: Number.isSafeInteger(configuredAmountCents) && configuredAmountCents > 0
-            ? configuredAmountCents
-            : 490,
-        })
-        setAnnouncementBillingNotice('')
-      } else if (!editingListingId && userProfile?.tipo_usuario === 'pessoa_fisica') {
-        setAnnouncementSuccessPayment(null)
-        setAnnouncementBillingNotice('Seu primeiro anúncio é gratuito e será publicado após a análise administrativa.')
+        const query = editingListingId
+          ? supabase.from('listings').update(databaseListing).eq('id', editingListingId)
+          : supabase.from('listings').insert(databaseListing)
+        let savedListing
+        try {
+          const { data, error } = await query
+            .select('*')
+            .abortSignal(AbortSignal.timeout(20_000))
+            .single()
+          if (error) throw error
+          savedListing = data
+        } catch (requestError) {
+          const requestTimedOut = ['AbortError', 'TimeoutError'].includes(requestError?.name)
+            || /timed? ?out|timeout|abort/i.test(requestError?.message || '')
+          const missingFormColumns = /(images|property_category|purpose)/i.test(requestError.message || '')
+            && /(column|schema cache|does not exist|could not find)/i.test(requestError.message || '')
+          const missingBillingSchema = /(billing_status|billing_transactions|billing_plans)/i.test(requestError.message || '')
+            && /(column|schema cache|does not exist|could not find)/i.test(requestError.message || '')
+          setAnnouncementError(requestTimedOut
+            ? `O cadastro demorou mais que o esperado. Confira Meus Imóveis antes de tentar novamente para evitar duplicar o anúncio. Detalhe: ${requestError.message}`
+            : missingFormColumns
+              ? `O banco ainda não tem as colunas do novo formulário. Execute supabase/migrations/20261001_add_listing_image_gallery.sql no SQL Editor do Supabase. Detalhe: ${requestError.message}`
+              : missingBillingSchema
+                ? `O banco ainda não tem a estrutura de cobrança. Execute supabase/migrations/20261204_billing_foundation.sql no Supabase. Detalhe: ${requestError.message}`
+                : `Não foi possível cadastrar o imóvel. ${requestError.message || 'verifique sua conexão e tente novamente.'}`)
+          return
+        }
+
+        const normalizedSavedListing = {
+          ...savedListing,
+          coordinates: [savedListing.latitude, savedListing.longitude],
+          location: `${savedListing.neighborhood}, ${savedListing.city || 'Ipuã-SP'}`,
+          area: formatArea(savedListing.area),
+          parking_spaces: Number(savedListing.parking_spaces ?? savedListing.garages) || 0,
+          owner: savedListing.user_id === authUser.id,
+        }
+        if (!isEditingListing && savedListing.billing_status === 'pendente_pagamento') {
+          setAnnouncementSuccessPayment({ listing: normalizedSavedListing, amountCents: 490 })
+          setAnnouncementBillingNotice('')
+        } else if (!isEditingListing && userProfile?.tipo_usuario === 'pessoa_fisica') {
+          setAnnouncementSuccessPayment(null)
+          setAnnouncementBillingNotice('Seu primeiro anúncio é gratuito e será publicado após a análise administrativa.')
+        } else {
+          setAnnouncementSuccessPayment(null)
+          setAnnouncementBillingNotice('')
+        }
+
+        const updateSavedListing = (current) => {
+          const alreadyPresent = current.some((item) => String(item.id) === String(savedListing.id))
+          if (alreadyPresent) {
+            return current.map((item) => String(item.id) === String(savedListing.id) ? normalizedSavedListing : item)
+          }
+          return isEditingListing ? current : [normalizedSavedListing, ...current]
+        }
+        setPublishedListings(updateSavedListing)
+        setUserListings(updateSavedListing)
       } else {
         setAnnouncementSuccessPayment(null)
         setAnnouncementBillingNotice('')
+        setUserListings((current) => isEditingListing
+          ? current.map((item) => item.id === editingListingId ? listing : item)
+          : [listing, ...current])
       }
-      const { data } = await supabase.from('listings').select('*').order('created_at', { ascending: false })
-      const normalizedListings = (data || []).map((item) => ({ ...item, coordinates: [item.latitude, item.longitude], location: `${item.neighborhood}, ${item.city || 'Ipuã-SP'}`, area: formatArea(item.area), parking_spaces: Number(item.parking_spaces ?? item.garages) || 0, owner: item.user_id === authUser.id }))
-      setPublishedListings(normalizedListings)
-      setUserListings(normalizedListings.filter((item) => item.user_id === authUser.id))
-    } else {
-      setUserListings((current) => editingListingId
-        ? current.map((item) => item.id === editingListingId ? listing : item)
-        : [...current, listing])
+      setAnnouncementSuccessMode(isEditingListing ? 'edited' : 'created')
+      closeAnnouncementForm(true)
+      setAnnouncementSuccess(true)
+    } catch (error) {
+      console.error('Falha ao concluir o cadastro do imóvel:', error)
+      setAnnouncementError(`Não foi possível concluir o cadastro. ${error?.message || 'Tente novamente.'}`)
+    } finally {
+      setAnnouncementSubmitting(false)
     }
-    setAnnouncementSuccessMode(isEditingListing ? 'edited' : 'created')
-    closeAnnouncementForm(true)
-    setAnnouncementSuccess(true)
   }
 
   const saveNeighborhood = async (event) => {
