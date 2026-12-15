@@ -6669,6 +6669,40 @@ dl.my-area-profile-grid > div {
   list-style: none;
 }
 
+.standard-listing-progress-toggle {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 2px;
+  border: 0;
+  background: transparent;
+  color: #31516d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-align: left;
+}
+
+.standard-listing-progress-toggle svg {
+  flex: 0 0 auto;
+  transition: transform 160ms ease;
+}
+
+.standard-listing-progress-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.standard-listing-progress-toggle:focus-visible {
+  border-radius: 5px;
+  outline: 2px solid #1976b9;
+  outline-offset: 2px;
+}
+
 .standard-listing-progress li {
   position: relative;
   display: flex;
