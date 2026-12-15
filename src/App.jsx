@@ -4377,6 +4377,9 @@ function App() {
     return Array.isArray(data) ? data[0] || null : data || null
   }, [])
   const renderListingRenewalDialogs = () => {
+    const renewalDaysRemaining = listingRenewalConfirmation
+      ? getIndividualListingDaysRemaining(listingRenewalConfirmation)
+      : null
     const renewalFeedback = listingRenewalConfirmation
       ? listingValidityMessage.listingId === listingRenewalConfirmation.id && listingValidityMessage.text
         ? listingValidityMessage
@@ -4398,12 +4401,18 @@ function App() {
             }}
           >
             <section className="listing-renewal-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-renewal-title">
-              <h2 id="listing-renewal-title">Deseja renovar mais 30 dias no seu anúncio?</h2>
+              <h2 id="listing-renewal-title">Deseja renovar por mais 30 dias?</h2>
+              <p><strong>{listingRenewalConfirmation.title}</strong></p>
               <p>
-                <strong>{listingRenewalConfirmation.title}</strong><br />
+                {renewalDaysRemaining > 0 && (
+                  <>Restam <strong>{renewalDaysRemaining} {renewalDaysRemaining === 1 ? 'dia' : 'dias'}</strong> neste ciclo. </>
+                )}
+                A renovação inicia um novo ciclo; os 30 dias não se somam aos dias restantes do ciclo atual.
+              </p>
+              <p>
                 {isAdmin
                   ? 'A renovação será liberada pelo administrador sem cobrança.'
-                  : 'A renovação gera uma cobrança de R$ 4,90. O anúncio ficará fora da vitrine até a confirmação do pagamento.'}
+                  : 'A renovação gera uma cobrança de R$ 4,90, e o anúncio ficará fora da vitrine até a confirmação do pagamento.'}
               </p>
               {renewalFeedback && (
                 <p className={`my-area-feedback${renewalFeedback.error ? ' error' : ''}`} role={renewalFeedback.error ? 'alert' : 'status'}>
