@@ -12937,6 +12937,36 @@ dl.my-area-profile-grid > div {
   background: #f6faff;
 }
 
+.admin-payment-reconcile > summary {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  color: #31516d;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 750;
+  list-style: none;
+}
+
+.admin-payment-reconcile > summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-payment-reconcile > summary svg {
+  transition: transform 160ms ease;
+}
+
+.admin-payment-reconcile[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.admin-payment-reconcile > summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #1976b9;
+  outline-offset: 3px;
+}
+
 .admin-payment-reconcile label {
   color: #173a60;
   font-size: 0.72rem;

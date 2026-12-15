@@ -2930,6 +2930,9 @@ function App() {
       if (verifiedData.status !== status) {
         throw new Error(`A atualização foi aceita, mas o banco retornou “${verifiedData.status || 'vazio'}” ao confirmar.`)
       }
+      if (status === 'reprovado' && verifiedData.motivo_reprovacao !== motivoReprovacao) {
+        throw new Error('O banco não confirmou o motivo da reprovação. O anúncio não foi atualizado.')
+      }
       updatedListing = {
         ...verifiedData,
         coordinates: [verifiedData.latitude, verifiedData.longitude],
@@ -6323,6 +6326,12 @@ function App() {
                         </div>
                         <p className="account-card-type"><span aria-hidden="true">{propertyType.icon}</span> {propertyType.label}</p>
                         <p className="account-status-text">Status: {getListingStatusLabel(item)}</p>
+                        {statusKey === 'rejected' && (
+                          <div className="account-rejection-reason">
+                            <strong>Motivo da reprovação</strong>
+                            <p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p>
+                          </div>
+                        )}
                         {accountFilter === 'review' && <p className="account-card-submitted">Enviado em {item.created_at ? new Intl.DateTimeFormat('pt-BR').format(new Date(item.created_at)) : 'data indisponível'}</p>}
                         <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
                         <div className="account-card-meta">

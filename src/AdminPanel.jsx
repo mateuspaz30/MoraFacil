@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CreditCard,
   Check,
+  ChevronDown,
   CircleCheck,
   CircleX,
   Clock3,
@@ -212,7 +213,8 @@ function AdminListingCard({
             <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onReleaseWithoutCharge(listing)}>
               <Check size={16} aria-hidden="true" />Liberar sem cobrança
             </button>
-            <div className="admin-payment-reconcile">
+            <details className="admin-payment-reconcile">
+              <summary><ChevronDown size={15} aria-hidden="true" />Reconciliar pagamento</summary>
               <label htmlFor={`payment-reconcile-${listing.id}`}>ID do pagamento aprovado no Mercado Pago</label>
               <input
                 id={`payment-reconcile-${listing.id}`}
@@ -234,7 +236,7 @@ function AdminListingCard({
                 <RefreshCw size={15} aria-hidden="true" />
                 {reconcilingPaymentId === listing.id ? 'Verificando…' : 'Reconciliar pagamento aprovado'}
               </button>
-            </div>
+            </details>
           </>
         )}
         {listingStatus === 'expired' && <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onRequestReactivate(listing)}><Play size={16} aria-hidden="true" />Reativar anúncio</button>}
