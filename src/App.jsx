@@ -5936,6 +5936,9 @@ function App() {
                         const purpose = getListingPurpose(item)
                         const propertyType = getListingPropertyType(item)
                         const paymentPending = ['pendente_pagamento', 'aguardando_confirmacao'].includes(item.billing_status)
+                        const listingStatusLabel = paymentPending && statusKey === 'pending'
+                          ? 'Aguardando pagamento'
+                          : getListingStatusLabel(item)
                         const normalizedListingStatus = String(item.status || '').trim().toLocaleLowerCase('pt-BR')
                         const listingApproved = ['aprovado', 'disponível', 'disponivel', 'ativo', 'pausado'].includes(normalizedListingStatus)
                           || ['expired', 'completed'].includes(statusKey)
@@ -6007,7 +6010,7 @@ function App() {
                                   [item.id]: !progressExpanded,
                                 }))}
                               >
-                                <span>Status: {getListingStatusLabel(item)}</span>
+                                <span>Status: {listingStatusLabel}</span>
                                 <ChevronDown size={18} aria-hidden="true" />
                               </button>
                               {progressExpanded && (
