@@ -321,8 +321,8 @@ function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, 
           {['paused', 'expired'].includes(listingStatus)
             ? <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => {
               if (owner?.userType === 'pessoa_fisica' || listing.individual_validity_started_at) {
-                onClose()
                 onRequestReactivate(listing)
+                onClose()
               }
               else setStatusAction('reactivate')
             }}><Play size={16} />Reativar anúncio</button>

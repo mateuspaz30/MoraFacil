@@ -867,6 +867,7 @@ function App() {
   const [userProfileError, setUserProfileError] = useState('')
   const [userProfileLoadedFor, setUserProfileLoadedFor] = useState(() => isSupabaseConfigured ? '' : 'local')
   const [listingValidityNow, setListingValidityNow] = useState(() => Date.now())
+  const [listingValidityMessage, setListingValidityMessage] = useState({ text: '', error: false, listingId: null })
   const [listingRenewalConfirmation, setListingRenewalConfirmation] = useState(null)
   const [listingRenewalConfirming, setListingRenewalConfirming] = useState(false)
   const [rejectionGuidanceListing, setRejectionGuidanceListing] = useState(null)
@@ -2972,8 +2973,8 @@ function App() {
     return false
   }
 
-  const reactivateListing = async (listing) => {
-    if (listing.individual_validity_started_at) {
+  const reactivateListing = async (listing, renewalRequested = false) => {
+    if (listing.individual_validity_started_at || renewalRequested) {
       if (!supabase || !authUser) {
         const message = 'Não foi possível reativar o anúncio: conexão com o Supabase ou sessão indisponível.'
         setListingValidityMessage({
@@ -3013,7 +3014,7 @@ function App() {
           setUserListings((current) => current.map((item) => item.id === listing.id ? updatedListing : item))
           setPublishedListings((current) => current.map((item) => item.id === listing.id ? updatedListing : item))
           setListingValidityMessage({
-            text: `Solicitação registrada: pagamento de R$ 4,90 pendente. O anúncio continuará fora da vitrine até a confirmação. O pagamento online ainda não está disponível.`,
+            text: `Solicitação registrada para “${listing.title}”. Conclua o pagamento de R$ 4,90 para reativar o anúncio.`,
             error: false,
             listingId: listing.id,
           })
@@ -3089,10 +3090,18 @@ function App() {
 
   const confirmIndividualListingRenewal = async () => {
     if (!listingRenewalConfirmation || listingRenewalConfirming) return
+    const listing = listingRenewalConfirmation
     setListingRenewalConfirming(true)
     try {
-      await reactivateListing(listingRenewalConfirmation)
-      setListingRenewalConfirmation(null)
+      if (await reactivateListing(listing, true)) {
+        setListingRenewalConfirmation(null)
+      }
+    } catch (error) {
+      setListingValidityMessage({
+        text: `Não foi possível renovar “${listing.title}”. ${error.message}`,
+        error: true,
+        listingId: listing.id,
+      })
     } finally {
       setListingRenewalConfirming(false)
     }
@@ -3100,6 +3109,8 @@ function App() {
 
   const openIndividualListingRenewalConfirmation = (listing) => {
     setOpenListingActionId(null)
+    setListingValidityMessage({ text: '', error: false, listingId: listing.id })
+    setModerationError('')
     setListingRenewalConfirmation(listing)
   }
 
@@ -4365,6 +4376,79 @@ function App() {
     if (error) throw error
     return Array.isArray(data) ? data[0] || null : data || null
   }, [])
+  const renderListingRenewalDialogs = () => {
+    const renewalFeedback = listingRenewalConfirmation
+      ? listingValidityMessage.listingId === listingRenewalConfirmation.id && listingValidityMessage.text
+        ? listingValidityMessage
+        : moderationError
+          ? { text: moderationError, error: true }
+          : null
+      : null
+
+    return (
+      <>
+        {listingRenewalConfirmation && createPortal(
+          <div
+            className="property-modal-backdrop listing-renewal-backdrop"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !listingRenewalConfirming) {
+                setListingRenewalConfirmation(null)
+              }
+            }}
+          >
+            <section className="listing-renewal-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-renewal-title">
+              <h2 id="listing-renewal-title">Deseja renovar mais 30 dias no seu anúncio?</h2>
+              <p>
+                <strong>{listingRenewalConfirmation.title}</strong><br />
+                {isAdmin
+                  ? 'A renovação será liberada pelo administrador sem cobrança.'
+                  : 'A renovação gera uma cobrança de R$ 4,90. O anúncio ficará fora da vitrine até a confirmação do pagamento.'}
+              </p>
+              {renewalFeedback && (
+                <p className={`my-area-feedback${renewalFeedback.error ? ' error' : ''}`} role={renewalFeedback.error ? 'alert' : 'status'}>
+                  {renewalFeedback.text}
+                </p>
+              )}
+              <div className="listing-renewal-actions">
+                <button
+                  type="button"
+                  className="listing-renewal-cancel"
+                  disabled={listingRenewalConfirming}
+                  onClick={() => setListingRenewalConfirmation(null)}
+                >
+                  Não
+                </button>
+                <button
+                  type="button"
+                  className="listing-renewal-confirm"
+                  disabled={listingRenewalConfirming}
+                  onClick={confirmIndividualListingRenewal}
+                >
+                  {listingRenewalConfirming ? 'Processando…' : 'Sim'}
+                </button>
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
+        {listingPaymentDialog ? createPortal(
+          <IndividualListingPaymentDialog
+            listing={listingPaymentDialog}
+            onClose={() => setListingPaymentDialog(null)}
+            onStartPayment={startIndividualListingPayment}
+            onLoadCardConfig={loadIndividualListingCardConfig}
+            onCheckPayment={checkIndividualListingPayment}
+            onPaymentApproved={closeAfterIndividualListingPayment}
+            cardholderName={accountUserProfile?.nome_completo || authUser?.user_metadata?.full_name || ''}
+            cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
+            email={authUser?.email || ''}
+          />,
+          document.body,
+        ) : null}
+      </>
+    )
+  }
 
   if (routeSlug) {
     const detailSearchParams = new URLSearchParams(window.location.search)
@@ -4393,51 +4477,68 @@ function App() {
       ? listings.find((item) => String(item.id) === routeListingId)
       : listings.find((item) => getListingSlug(item) === routeSlug))
     if (routeListing) return (
-      <ListingDetailPage
-        listing={routeListing}
-        origin={detailOrigin}
-        onLoadAdvertiser={loadPublicListingAdvertiser}
-        onView={recordListingView}
-        onContactClick={recordWhatsAppClick}
-        isFavorite={favoriteListingIds.some((id) => String(id) === String(routeListing.id))}
-        favoriteBusy={favoriteActionId !== null || favoriteListingsLoading}
-        favoriteMessage={favoriteMessage}
-        onToggleFavorite={handleToggleFavorite}
-      />
+      <>
+        <ListingDetailPage
+          listing={routeListing}
+          origin={detailOrigin}
+          onLoadAdvertiser={loadPublicListingAdvertiser}
+          onView={recordListingView}
+          onContactClick={recordWhatsAppClick}
+          isFavorite={favoriteListingIds.some((id) => String(id) === String(routeListing.id))}
+          favoriteBusy={favoriteActionId !== null || favoriteListingsLoading}
+          favoriteMessage={favoriteMessage}
+          onToggleFavorite={handleToggleFavorite}
+        />
+        {renderListingRenewalDialogs()}
+      </>
     )
 
     if (routeListingId && supabase) {
       if (directRouteListing.key !== routeDetailKey
         || directRouteListing.status === 'loading'
         || directRouteListing.status === 'idle') {
-        return <main className="listing-detail-route-state" role="status">Carregando anúncio…</main>
+        return (
+          <>
+            <main className="listing-detail-route-state" role="status">Carregando anúncio…</main>
+            {renderListingRenewalDialogs()}
+          </>
+        )
       }
       if (directRouteListing.status === 'error') {
         return (
-          <main className="listing-detail-route-state" role="alert">
-            <h1>Não foi possível carregar este anúncio</h1>
-            <p>{directRouteListing.error}</p>
-            <a href={getAppBasePath()}>Voltar aos imóveis</a>
-          </main>
+          <>
+            <main className="listing-detail-route-state" role="alert">
+              <h1>Não foi possível carregar este anúncio</h1>
+              <p>{directRouteListing.error}</p>
+              <a href={getAppBasePath()}>Voltar aos imóveis</a>
+            </main>
+            {renderListingRenewalDialogs()}
+          </>
         )
       }
       if (directRouteListing.status === 'not-found') {
         return (
-          <main className="listing-detail-route-state" role="status">
-            <h1>Este anúncio não está disponível</h1>
-            <p>O imóvel pode ter sido removido ou não estar acessível publicamente.</p>
-            <a href={getAppBasePath()}>Voltar aos imóveis</a>
-          </main>
+          <>
+            <main className="listing-detail-route-state" role="status">
+              <h1>Este anúncio não está disponível</h1>
+              <p>O imóvel pode ter sido removido ou não estar acessível publicamente.</p>
+              <a href={getAppBasePath()}>Voltar aos imóveis</a>
+            </main>
+            {renderListingRenewalDialogs()}
+          </>
         )
       }
     }
 
     return (
-      <main className="listing-detail-route-state" role="status">
-        <h1>Este anúncio não está disponível</h1>
-        <p>Confira o link ou volte à lista de imóveis.</p>
-        <a href={getAppBasePath()}>Voltar aos imóveis</a>
-      </main>
+      <>
+        <main className="listing-detail-route-state" role="status">
+          <h1>Este anúncio não está disponível</h1>
+          <p>Confira o link ou volte à lista de imóveis.</p>
+          <a href={getAppBasePath()}>Voltar aos imóveis</a>
+        </main>
+        {renderListingRenewalDialogs()}
+      </>
     )
   }
 
@@ -7212,59 +7313,7 @@ function App() {
         </div>,
         document.body,
       ) : null}
-      {listingRenewalConfirmation && createPortal(
-        <div
-          className="property-modal-backdrop listing-renewal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !listingRenewalConfirming) {
-              setListingRenewalConfirmation(null)
-            }
-          }}
-        >
-          <section className="listing-renewal-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-renewal-title">
-            <h2 id="listing-renewal-title">Deseja renovar mais 30 dias no seu anúncio?</h2>
-            <p>
-              {isAdmin
-                ? 'A renovação será liberada pelo administrador sem cobrança.'
-                : 'A renovação gera uma cobrança de R$ 4,90. O anúncio ficará fora da vitrine até a confirmação do pagamento. O pagamento online ainda não está disponível.'}
-            </p>
-            <div className="listing-renewal-actions">
-              <button
-                type="button"
-                className="listing-renewal-cancel"
-                disabled={listingRenewalConfirming}
-                onClick={() => setListingRenewalConfirmation(null)}
-              >
-                Não
-              </button>
-              <button
-                type="button"
-                className="listing-renewal-confirm"
-                disabled={listingRenewalConfirming}
-                onClick={confirmIndividualListingRenewal}
-              >
-                {listingRenewalConfirming ? 'Processando…' : 'Sim'}
-              </button>
-            </div>
-          </section>
-        </div>,
-        document.body,
-      )}
-      {listingPaymentDialog ? createPortal(
-        <IndividualListingPaymentDialog
-          listing={listingPaymentDialog}
-          onClose={() => setListingPaymentDialog(null)}
-          onStartPayment={startIndividualListingPayment}
-          onLoadCardConfig={loadIndividualListingCardConfig}
-          onCheckPayment={checkIndividualListingPayment}
-          onPaymentApproved={closeAfterIndividualListingPayment}
-          cardholderName={accountUserProfile?.nome_completo || authUser?.user_metadata?.full_name || ''}
-          cpf={accountUserProfile?.cpf || authUser?.user_metadata?.cpf || ''}
-          email={authUser?.email || ''}
-        />,
-        document.body,
-      ) : null}
+      {renderListingRenewalDialogs()}
       {planFeaturedDialog ? createPortal(
         <div
           className="featured-checkout-overlay"
