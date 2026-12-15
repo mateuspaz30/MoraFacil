@@ -811,7 +811,7 @@
 }
 
 .listing-renewal-backdrop {
-  z-index: 1300;
+  z-index: 6000;
 }
 
 .listing-renewal-dialog h2 {
