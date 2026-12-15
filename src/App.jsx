@@ -869,6 +869,7 @@ function App() {
   const [listingValidityNow, setListingValidityNow] = useState(() => Date.now())
   const [listingRenewalConfirmation, setListingRenewalConfirmation] = useState(null)
   const [listingRenewalConfirming, setListingRenewalConfirming] = useState(false)
+  const [rejectionGuidanceListing, setRejectionGuidanceListing] = useState(null)
   const [listingPaymentDialog, setListingPaymentDialog] = useState(null)
   const [featuredCheckoutDialog, setFeaturedCheckoutDialog] = useState(null)
   const [planFeaturedDialog, setPlanFeaturedDialog] = useState(null)
@@ -3889,6 +3890,7 @@ function App() {
         closeDetails()
         setMapFullscreenOpen(false)
         setAnnouncementMapFullscreenOpen(false)
+        setRejectionGuidanceListing(null)
       }
     }
     
@@ -5977,6 +5979,16 @@ function App() {
                                 )}
                               </div>
                               <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
+                              {statusKey === 'rejected' && (
+                                <button
+                                  type="button"
+                                  className="account-rejection-guidance-trigger"
+                                  onClick={() => setRejectionGuidanceListing(item)}
+                                >
+                                  <Info size={15} aria-hidden="true" />
+                                  Motivo e como corrigir
+                                </button>
+                              )}
                               {item.destaque_home && <span className="featured-listing-status" title="O destaque permanece ativo por até 7 dias."><Check size={13} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · até ${featuredExpiryLabel}` : ''}</span>}
                               {!item.destaque_home && item.destaque_fila_em && <span className="featured-listing-status queued" title="Os 7 dias começam quando o anúncio entrar na vitrine."><Clock3 size={13} aria-hidden="true" />Destaque na fila</span>}
                               <div className="standard-listing-features" aria-label="Características do imóvel">
@@ -6327,10 +6339,14 @@ function App() {
                         <p className="account-card-type"><span aria-hidden="true">{propertyType.icon}</span> {propertyType.label}</p>
                         <p className="account-status-text">Status: {getListingStatusLabel(item)}</p>
                         {statusKey === 'rejected' && (
-                          <div className="account-rejection-reason">
-                            <strong>Motivo da reprovação</strong>
-                            <p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p>
-                          </div>
+                          <button
+                            type="button"
+                            className="account-rejection-guidance-trigger"
+                            onClick={() => setRejectionGuidanceListing(item)}
+                          >
+                            <Info size={15} aria-hidden="true" />
+                            Motivo e como corrigir
+                          </button>
                         )}
                         {accountFilter === 'review' && <p className="account-card-submitted">Enviado em {item.created_at ? new Intl.DateTimeFormat('pt-BR').format(new Date(item.created_at)) : 'data indisponível'}</p>}
                         <strong className={`account-card-price purpose-price purpose-${purpose}`}>{item.price}</strong>
@@ -6344,7 +6360,6 @@ function App() {
                         <p className="account-card-whatsapp"><span className="whatsapp-icon-card compact" aria-hidden="true"><WhatsAppIcon size={20} /></span> Cliques WhatsApp <strong>{Number(item.whatsapp_clicks) || 0}</strong></p>
                         {item.destaque_home && <span className="featured-listing-status" title="O destaque permanece ativo por até 7 dias."><Check size={13} aria-hidden="true" />Destaque ativo{featuredExpiryLabel ? ` · até ${featuredExpiryLabel}` : ''}</span>}
                         {!item.destaque_home && item.destaque_fila_em && <span className="featured-listing-status queued" title="Os 7 dias começam quando o anúncio entrar na vitrine."><Clock3 size={13} aria-hidden="true" />Destaque na fila</span>}
-                        {statusKey === 'rejected' && <div className="account-rejection-reason"><strong>Motivo da reprovação</strong><p>{item.motivo_reprovacao || 'O administrador solicitou ajustes no anúncio.'}</p></div>}
                       </div>
                       <div className="account-card-actions">
                         {isAdmin && (
@@ -7134,6 +7149,69 @@ function App() {
           </section>
         </div>
       )}
+      {rejectionGuidanceListing ? createPortal(
+        <div
+          className="featured-checkout-overlay rejection-guidance-overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setRejectionGuidanceListing(null)
+          }}
+        >
+          <section
+            className="featured-checkout-dialog rejection-guidance-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rejection-guidance-title"
+          >
+            <button
+              type="button"
+              className="featured-checkout-close"
+              aria-label="Fechar orientações"
+              onClick={() => setRejectionGuidanceListing(null)}
+            >
+              ×
+            </button>
+            <div className="featured-checkout-icon error"><Info size={24} aria-hidden="true" /></div>
+            <h2 id="rejection-guidance-title">Motivo da reprovação</h2>
+            <p className="featured-checkout-listing-title">{rejectionGuidanceListing.title}</p>
+            <p className="rejection-guidance-reason">
+              {rejectionGuidanceListing.motivo_reprovacao?.trim()
+                || 'O administrador solicitou ajustes no anúncio, mas não detalhou um motivo específico.'}
+            </p>
+            <h3>Como corrigir e reenviar</h3>
+            <ul className="rejection-guidance-steps">
+              <li>Corrija ou substitua fotos que estejam ausentes, pouco nítidas ou que não representem o imóvel.</li>
+              <li>Complete a descrição e confira os dados, o endereço e as características do imóvel.</li>
+              <li>{['pendente_pagamento', 'aguardando_confirmacao'].includes(rejectionGuidanceListing.billing_status)
+                ? 'Confira a cobrança pendente e siga as orientações exibidas em “Ver pagamento”.'
+                : 'Verifique se há alguma pendência de cobrança e regularize-a, se aplicável.'}</li>
+              <li>Edite e salve o anúncio para enviá-lo novamente à análise da equipe.</li>
+            </ul>
+            <div className="plan-featured-dialog-actions">
+              <button
+                type="button"
+                className="featured-checkout-secondary"
+                onClick={() => setRejectionGuidanceListing(null)}
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                className="featured-checkout-primary"
+                onClick={() => {
+                  const listing = rejectionGuidanceListing
+                  setRejectionGuidanceListing(null)
+                  openAnnouncementForm(listing)
+                }}
+              >
+                <Pencil size={16} aria-hidden="true" />
+                Editar imóvel
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      ) : null}
       {listingRenewalConfirmation && createPortal(
         <div
           className="property-modal-backdrop listing-renewal-backdrop"
