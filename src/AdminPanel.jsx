@@ -126,6 +126,33 @@ class FeaturedSectionErrorBoundary extends Component {
   }
 }
 
+class AdminPanelErrorBoundary extends Component {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error, info) {
+    console.error('Falha ao renderizar o painel administrativo:', error, info.componentStack)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <section className="admin-panel" aria-label="Administração">
+          <div className="admin-section-content">
+            <header className="admin-section-heading"><div><h2>Administração indisponível</h2></div></header>
+            <p className="my-area-feedback error" role="alert">O painel encontrou um erro inesperado. Recarregue a página para continuar.</p>
+            <button type="button" onClick={() => window.location.reload()}><RefreshCw size={16} aria-hidden="true" />Recarregar página</button>
+          </div>
+        </section>
+      )
+    }
+    return this.props.children
+  }
+}
+
 function FeaturedCandidateImage({ listing }) {
   const image = getListingImages(listing)[0]
   const [imageFailed, setImageFailed] = useState(false)
@@ -276,24 +303,31 @@ function UnpauseListingDialog({ listing, saving = false, errorMessage, onClose, 
   const [confirming, setConfirming] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [error, setError] = useState('')
-  const titleId = `admin-unpause-title-${listing.id}`
+  const titleId = `admin-unpause-title-${listing?.id ?? 'unknown'}`
 
   const confirmUnpause = async () => {
     if (confirming || saving) return
+    if (listing?.id == null || typeof onConfirm !== 'function') {
+      setAttempted(true)
+      setError('Não foi possível despausar o anúncio: dados ou ação indisponíveis.')
+      return
+    }
     setConfirming(true)
     setAttempted(true)
     setError('')
+    let succeeded = false
     try {
-      if (await onConfirm(listing)) {
-        onClose()
+      succeeded = Boolean(await onConfirm(listing))
+      if (succeeded) {
+        onClose?.()
         onSuccess?.()
       } else {
         setError('Não foi possível despausar o anúncio. Confira a mensagem da Administração e tente novamente.')
       }
     } catch (confirmError) {
-      setError(`Não foi possível despausar o anúncio. ${confirmError.message}`)
+      setError(`Não foi possível despausar o anúncio. ${confirmError?.message || 'Ocorreu um erro inesperado.'}`)
     } finally {
-      setConfirming(false)
+      if (!succeeded) setConfirming(false)
     }
   }
 
@@ -307,7 +341,7 @@ function UnpauseListingDialog({ listing, saving = false, errorMessage, onClose, 
     >
       <section className="admin-unpause-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>Despausar anúncio?</h2>
-        <strong>{listing.title}</strong>
+        <strong>{listing?.title || 'Anúncio sem título'}</strong>
         <p>O anúncio sairá do estado pausado e poderá voltar a ser exibido conforme o status e a validade atuais. Esta ação não renova a validade nem adiciona 30 dias.</p>
         {attempted && (errorMessage || error) && <p className="my-area-feedback error" role="alert">{errorMessage || error}</p>}
         <div className="admin-unpause-actions">
@@ -428,7 +462,7 @@ function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, 
   )
 }
 
-export default function AdminPanel({
+function AdminPanelContent({
   section,
   onSectionChange,
   listings,
@@ -957,5 +991,13 @@ export default function AdminPanel({
         </div>
       )}
     </section>
+  )
+}
+
+export default function AdminPanel(props) {
+  return (
+    <AdminPanelErrorBoundary>
+      <AdminPanelContent {...props} />
+    </AdminPanelErrorBoundary>
   )
 }

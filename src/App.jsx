@@ -2976,9 +2976,17 @@ function App() {
   const unpauseListing = async (listing) => {
     setModerationError('')
     setModerationMessage('')
-    if (!supabase || !authUser) {
+    if (listing?.id == null) {
+      const message = 'Não foi possível despausar o anúncio: anúncio inválido ou indisponível.'
+      setModerationError(message)
+      setModerationMessage(message)
+      return false
+    }
+    const listingTitle = listing.title || `anúncio #${listing.id}`
+    if (!supabase || !authUser?.id) {
       const message = 'Não foi possível despausar o anúncio: conexão com o Supabase ou sessão indisponível.'
       setModerationError(message)
+      setModerationMessage(message)
       return false
     }
 
@@ -2992,8 +3000,8 @@ function App() {
         .select('*')
         .single()
       if (error) throw error
-      if (data.status !== 'aprovado') {
-        throw new Error(`O banco manteve o status “${data.status || 'vazio'}” em vez de “aprovado”.`)
+      if (!data || data.status !== 'aprovado') {
+        throw new Error(`O banco manteve o status “${data?.status || 'vazio'}” em vez de “aprovado”.`)
       }
 
       const { data: verifiedData, error: verificationError } = await supabase
@@ -3002,33 +3010,33 @@ function App() {
         .eq('id', listing.id)
         .single()
       if (verificationError) throw verificationError
-      if (verifiedData.status !== 'aprovado') {
-        throw new Error(`A atualização foi aceita, mas o banco retornou “${verifiedData.status || 'vazio'}” ao confirmar.`)
+      if (!verifiedData || verifiedData.status !== 'aprovado') {
+        throw new Error(`A atualização foi aceita, mas o banco retornou “${verifiedData?.status || 'vazio'}” ao confirmar.`)
       }
 
-      const updatedListing = {
-        ...verifiedData,
-        coordinates: [verifiedData.latitude, verifiedData.longitude],
-        location: `${verifiedData.neighborhood}, ${verifiedData.city || 'Ipuã-SP'}`,
-        area: formatArea(verifiedData.area),
-        parking_spaces: Number(verifiedData.parking_spaces ?? verifiedData.garages) || 0,
-        owner: verifiedData.user_id === authUser.id,
-      }
-      setUserListings((current) => current.map((item) => item.id === listing.id ? updatedListing : item))
-      setPublishedListings((current) => current.map((item) => item.id === listing.id ? updatedListing : item))
-      setAdminReviewListings((current) => current.filter((item) => item.id !== listing.id))
+      const updatedListing = { ...listing, status: verifiedData.status }
+      const updateListingStatus = (current) => current.map((item) => (
+        item?.id === listing.id ? { ...item, status: verifiedData.status } : item
+      ))
+      setUserListings(updateListingStatus)
+      setPublishedListings(updateListingStatus)
+      setAdminReviewListings((current) => current.filter((item) => item?.id !== listing.id))
       setFeaturedListings((current) => {
-        const remaining = current.filter((item) => item.id !== listing.id)
-        return isApprovedListing(updatedListing) && updatedListing.destaque_home === true
-          ? [...remaining, updatedListing]
+        const remaining = current.filter((item) => item?.id !== listing.id)
+        const existingListing = current.find((item) => item?.id === listing.id)
+        const featuredListing = existingListing
+          ? { ...existingListing, status: verifiedData.status }
+          : updatedListing
+        return isApprovedListing(featuredListing) && featuredListing.destaque_home === true
+          ? [...remaining, featuredListing]
           : remaining
       })
       setListingValidityNow(Date.now())
-      setModerationMessage(`“${listing.title}” foi despausado. A validade atual foi mantida.`)
+      setModerationMessage(`“${listingTitle}” foi despausado. A validade atual foi mantida.`)
       return true
     } catch (error) {
       console.error('Falha ao despausar anúncio:', error)
-      const message = `Não foi possível despausar “${listing.title}”. ${error.message}`
+      const message = `Não foi possível despausar “${listingTitle}”. ${error?.message || 'Ocorreu um erro inesperado.'}`
       setModerationError(message)
       setModerationMessage(message)
       return false
