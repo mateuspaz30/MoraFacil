@@ -373,6 +373,7 @@ function UnpauseListingDialog({ listing, saving = false, errorMessage, onClose, 
         <h2 id={titleId}>Despausar anúncio?</h2>
         <strong>{listing?.title || 'Anúncio sem título'}</strong>
         <p>O anúncio sairá do estado pausado e poderá voltar a ser exibido conforme o status e a validade atuais. Esta ação não renova a validade nem adiciona 30 dias.</p>
+        {(confirming || saving) && <p className="my-area-feedback" role="status">Atualizando o anúncio. Aguardando confirmação do servidor…</p>}
         {attempted && (errorMessage || error) && <p className="my-area-feedback error" role="alert">{errorMessage || error}</p>}
         <div className="admin-unpause-actions">
           <button type="button" disabled={confirming || saving} onClick={onClose}>Cancelar</button>

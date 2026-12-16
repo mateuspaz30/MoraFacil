@@ -2992,31 +2992,45 @@ function App() {
 
     setStatusSavingId(listing.id)
     try {
-      const { data, error } = await supabase
+      const withTimeout = (query) => (
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? query.abortSignal(AbortSignal.timeout(20_000))
+          : query
+      )
+      const { data, error } = await withTimeout(supabase
         .from('listings')
         .update({ status: 'aprovado' })
         .eq('id', listing.id)
         .eq('status', 'pausado')
         .select('*')
-        .single()
+        .maybeSingle())
       if (error) throw error
-      if (!data || data.status !== 'aprovado') {
+      let updatedStatus = data?.status
+      if (!data) {
+        const { data: currentListing, error: currentListingError } = await withTimeout(supabase
+          .from('listings')
+          .select('status')
+          .eq('id', listing.id)
+          .maybeSingle())
+        if (currentListingError) throw currentListingError
+        if (!currentListing) {
+          throw new Error('O anúncio não foi encontrado ou você não tem permissão para consultá-lo.')
+        }
+        if (currentListing.status === 'aprovado') {
+          updatedStatus = 'aprovado'
+        } else if (currentListing.status !== 'pausado') {
+          throw new Error(`O anúncio não está mais pausado. Status atual: “${currentListing.status || 'vazio'}”. Atualize a lista e tente novamente.`)
+        } else {
+          throw new Error('O anúncio continua pausado. O banco não aplicou a atualização; verifique as permissões e as regras de cobrança/plano.')
+        }
+      }
+      if (updatedStatus !== 'aprovado') {
         throw new Error(`O banco manteve o status “${data?.status || 'vazio'}” em vez de “aprovado”.`)
       }
 
-      const { data: verifiedData, error: verificationError } = await supabase
-        .from('listings')
-        .select('*')
-        .eq('id', listing.id)
-        .single()
-      if (verificationError) throw verificationError
-      if (!verifiedData || verifiedData.status !== 'aprovado') {
-        throw new Error(`A atualização foi aceita, mas o banco retornou “${verifiedData?.status || 'vazio'}” ao confirmar.`)
-      }
-
-      const updatedListing = { ...listing, status: verifiedData.status }
+      const updatedListing = { ...listing, status: updatedStatus }
       const updateListingStatus = (current) => current.map((item) => (
-        item?.id === listing.id ? { ...item, status: verifiedData.status } : item
+        item?.id === listing.id ? { ...item, status: updatedStatus } : item
       ))
       setUserListings(updateListingStatus)
       setPublishedListings(updateListingStatus)
@@ -3025,7 +3039,7 @@ function App() {
         const remaining = current.filter((item) => item?.id !== listing.id)
         const existingListing = current.find((item) => item?.id === listing.id)
         const featuredListing = existingListing
-          ? { ...existingListing, status: verifiedData.status }
+          ? { ...existingListing, status: updatedStatus }
           : updatedListing
         return isApprovedListing(featuredListing) && featuredListing.destaque_home === true
           ? [...remaining, featuredListing]
@@ -3036,7 +3050,10 @@ function App() {
       return true
     } catch (error) {
       console.error('Falha ao despausar anúncio:', error)
-      const message = `Não foi possível despausar “${listingTitle}”. ${error?.message || 'Ocorreu um erro inesperado.'}`
+      const detail = ['TimeoutError', 'AbortError'].includes(error?.name)
+        ? 'O servidor não respondeu em até 20 segundos. Verifique a conexão e o status antes de tentar novamente.'
+        : error?.message || 'Ocorreu um erro inesperado.'
+      const message = `Não foi possível despausar “${listingTitle}”. ${detail}`
       setModerationError(message)
       setModerationMessage(message)
       return false
