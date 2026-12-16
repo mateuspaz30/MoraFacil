@@ -13049,7 +13049,7 @@ dl.my-area-profile-grid > div {
 
 .admin-unpause-backdrop {
   position: fixed;
-  z-index: 1300;
+  z-index: 6100;
   inset: 0;
   display: grid;
   overflow-y: auto;
