@@ -1327,6 +1327,7 @@ function App() {
           .eq('status', 'aprovado')
           .eq('destaque_home', true)
           .order('ordem_destaque', { ascending: true })
+          .order('id', { ascending: true })
           .limit(20)
 
         if (error) throw error
@@ -2015,7 +2016,7 @@ function App() {
     .sort((first, second) => {
       const firstOrder = Number.parseInt(first.ordem_destaque, 10) || Number.MAX_SAFE_INTEGER
       const secondOrder = Number.parseInt(second.ordem_destaque, 10) || Number.MAX_SAFE_INTEGER
-      return firstOrder - secondOrder || String(first.id).localeCompare(String(second.id))
+      return firstOrder - secondOrder || Number(first.id) - Number(second.id)
     })
     .slice(0, 20)
   const activeHeroListing = heroCarouselListings[heroSlideIndex % Math.max(heroCarouselListings.length, 1)]
@@ -3541,23 +3542,48 @@ function App() {
       const result = await manageFeaturedListingAsAdmin(supabase, listing.id, management)
       if (!result?.listing?.id) throw new Error('A operação não retornou o anúncio atualizado.')
       const row = result.listing
-      const updatedListing = {
-        ...row,
-        coordinates: [row.latitude, row.longitude],
-        location: `${row.neighborhood}, ${row.city || 'Ipuã-SP'}`,
-        area: formatArea(row.area),
-        parking_spaces: Number(row.parking_spaces ?? row.garages) || 0,
-        owner: row.user_id === authUser.id,
-      }
-      const matchesListing = (item) => String(item.id) === String(row.id)
-      setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
-      setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
-      setFeaturedListings((current) => {
-        const remaining = current.filter((item) => !matchesListing(item))
-        return isApprovedListing(updatedListing) && updatedListing.destaque_home
-          ? [...remaining, updatedListing]
-          : remaining
+      const normalizeFeaturedListing = (source) => ({
+        ...source,
+        coordinates: [source.latitude, source.longitude],
+        location: `${source.neighborhood}, ${source.city || 'Ipuã-SP'}`,
+        area: formatArea(source.area),
+        parking_spaces: Number(source.parking_spaces ?? source.garages) || 0,
+        owner: source.user_id === authUser.id,
       })
+      const updatedListing = normalizeFeaturedListing(row)
+      const matchesListing = (item) => String(item.id) === String(row.id)
+      if (management.action === 'reorder') {
+        const { data: reorderedRows, error: reorderError } = await supabase
+          .from('listings')
+          .select('*')
+          .eq('status', 'aprovado')
+          .eq('destaque_home', true)
+          .order('ordem_destaque', { ascending: true })
+          .order('id', { ascending: true })
+        if (reorderError) throw reorderError
+        const reorderedListings = (reorderedRows || []).map(normalizeFeaturedListing)
+        const reorderedById = new Map(reorderedListings.map((item) => [String(item.id), item]))
+        if (!reorderedById.has(String(listing.id)) || !reorderedById.has(String(management.otherListingId))) {
+          throw new Error('A nova ordem foi salva, mas não foi possível recarregar os destaques vizinhos. Atualize a página.')
+        }
+        const mergeReorderedListings = (current) => current.map((item) => (
+          reorderedById.get(String(item.id)) || item
+        ))
+        setPublishedListings(mergeReorderedListings)
+        setUserListings(mergeReorderedListings)
+        setFeaturedListings((current) => mergeReorderedListings(current)
+          .sort((first, second) => Number(first.ordem_destaque) - Number(second.ordem_destaque)
+            || Number(first.id) - Number(second.id)))
+      } else {
+        setPublishedListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+        setUserListings((current) => current.map((item) => matchesListing(item) ? updatedListing : item))
+        setFeaturedListings((current) => {
+          const remaining = current.filter((item) => !matchesListing(item))
+          return isApprovedListing(updatedListing) && updatedListing.destaque_home
+            ? [...remaining, updatedListing]
+            : remaining
+        })
+      }
       setFeaturedDrafts((current) => {
         const next = { ...current }
         delete next[listing.id]
@@ -3582,7 +3608,9 @@ function App() {
       }
       setModerationMessage(management.action === 'reset_payment'
         ? 'Cobrança pendente encerrada e registrada. O destaque foi mantido.'
-        : 'Destaque atualizado. As alterações e o histórico foram salvos.')
+        : management.action === 'reorder'
+          ? 'Ordem dos destaques atualizada e sincronizada com a Home.'
+          : 'Destaque atualizado. As alterações e o histórico foram salvos.')
       return true
     } catch (error) {
       console.error('Falha ao gerenciar destaque como administrador:', error)

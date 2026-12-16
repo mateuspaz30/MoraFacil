@@ -587,7 +587,8 @@ function AdminPanelContent({
   const agencies = users.filter((user) => user.userType === 'imobiliaria')
   const featured = listings
     .filter((listing) => statusKey(listing, validityNow) === 'approved' && listing.destaque_home)
-    .sort((first, second) => Number(first.ordem_destaque) - Number(second.ordem_destaque))
+    .sort((first, second) => Number(first.ordem_destaque) - Number(second.ordem_destaque)
+      || Number(first.id) - Number(second.id))
   const queuedFeatured = listings
     .filter((listing) => statusKey(listing, validityNow) === 'approved' && !listing.destaque_home && listing.destaque_fila_em)
     .sort((first, second) => new Date(first.destaque_fila_em).getTime() - new Date(second.destaque_fila_em).getTime())
@@ -847,8 +848,8 @@ function AdminPanelContent({
                     })}>{featuredSavingId === listing.id ? 'Salvando…' : 'Salvar período'}</button>
                   </div>
                   <div className="admin-featured-row-actions">
-                    <button type="button" aria-label={`Subir ${listing.title}`} disabled={index === 0 || featuredSavingId === listing.id} onClick={() => onMoveFeatured(listing, featured[index - 1])}><ArrowUp size={17} /></button>
-                    <button type="button" aria-label={`Descer ${listing.title}`} disabled={index === featured.length - 1 || featuredSavingId === listing.id} onClick={() => onMoveFeatured(listing, featured[index + 1])}><ArrowDown size={17} /></button>
+                    <button type="button" aria-label={`Subir ${listing.title}`} disabled={index === 0 || featuredSavingId != null} onClick={() => onMoveFeatured(listing, featured[index - 1])}><ArrowUp size={17} /></button>
+                    <button type="button" aria-label={`Descer ${listing.title}`} disabled={index === featured.length - 1 || featuredSavingId != null} onClick={() => onMoveFeatured(listing, featured[index + 1])}><ArrowDown size={17} /></button>
                     <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'queue', durationDays: campaign?.duration_days || 7 })}>Mover para fila</button>
                     <button type="button" disabled={featuredSavingId === listing.id} onClick={() => onManageFeatured(listing, { action: 'remove' })}><Trash2 size={16} />Remover destaque</button>
                   </div>
