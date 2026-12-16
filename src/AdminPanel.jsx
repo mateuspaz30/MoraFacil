@@ -127,10 +127,10 @@ class FeaturedSectionErrorBoundary extends Component {
 }
 
 class AdminPanelErrorBoundary extends Component {
-  state = { hasError: false }
+  state = { hasError: false, errorMessage: '' }
 
-  static getDerivedStateFromError() {
-    return { hasError: true }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'Erro de renderização sem mensagem.' }
   }
 
   componentDidCatch(error, info) {
@@ -143,10 +143,37 @@ class AdminPanelErrorBoundary extends Component {
         <section className="admin-panel" aria-label="Administração">
           <div className="admin-section-content">
             <header className="admin-section-heading"><div><h2>Administração indisponível</h2></div></header>
-            <p className="my-area-feedback error" role="alert">O painel encontrou um erro inesperado. Recarregue a página para continuar.</p>
+            <p className="my-area-feedback error" role="alert">O painel encontrou um erro inesperado: {this.state.errorMessage}</p>
             <button type="button" onClick={() => window.location.reload()}><RefreshCw size={16} aria-hidden="true" />Recarregar página</button>
           </div>
         </section>
+      )
+    }
+    return this.props.children
+  }
+}
+
+class UnpauseDialogErrorBoundary extends Component {
+  state = { errorMessage: '' }
+
+  static getDerivedStateFromError(error) {
+    return { errorMessage: error?.message || 'Erro de renderização sem mensagem.' }
+  }
+
+  componentDidCatch(error, info) {
+    console.error('Falha ao renderizar a confirmação de despausar:', error, info.componentStack)
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return (
+        <div className="admin-unpause-backdrop" role="presentation">
+          <section className="admin-unpause-dialog" role="alert" aria-live="assertive">
+            <h2>Não foi possível abrir a confirmação</h2>
+            <p className="my-area-feedback error">{this.state.errorMessage}</p>
+            <button type="button" onClick={this.props.onClose}>Fechar</button>
+          </section>
+        </div>
       )
     }
     return this.props.children
@@ -287,13 +314,15 @@ function AdminListingCard({
         )}
       </div>
       {unpauseConfirmationOpen && (
-        <UnpauseListingDialog
-          listing={listing}
-          saving={statusSaving}
-          errorMessage={moderationError}
-          onClose={() => setUnpauseConfirmationOpen(false)}
-          onConfirm={onUnpause}
-        />
+        <UnpauseDialogErrorBoundary onClose={() => setUnpauseConfirmationOpen(false)}>
+          <UnpauseListingDialog
+            listing={listing}
+            saving={statusSaving}
+            errorMessage={moderationError}
+            onClose={() => setUnpauseConfirmationOpen(false)}
+            onConfirm={onUnpause}
+          />
+        </UnpauseDialogErrorBoundary>
       )}
     </article>
   )
@@ -448,14 +477,16 @@ function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, 
           )}
         </footer>
         {unpauseConfirmationOpen && (
-          <UnpauseListingDialog
-            listing={listing}
-            saving={statusSaving}
-            errorMessage={moderationError}
-            onClose={() => setUnpauseConfirmationOpen(false)}
-            onConfirm={onUnpause}
-            onSuccess={onClose}
-          />
+          <UnpauseDialogErrorBoundary onClose={() => setUnpauseConfirmationOpen(false)}>
+            <UnpauseListingDialog
+              listing={listing}
+              saving={statusSaving}
+              errorMessage={moderationError}
+              onClose={() => setUnpauseConfirmationOpen(false)}
+              onConfirm={onUnpause}
+              onSuccess={onClose}
+            />
+          </UnpauseDialogErrorBoundary>
         )}
       </section>
     </div>
