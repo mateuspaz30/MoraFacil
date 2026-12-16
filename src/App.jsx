@@ -2974,11 +2974,67 @@ function App() {
   }
 
   const unpauseListing = async (listing) => {
-    if (await changeListingStatus(listing, 'aprovado')) {
+    setModerationError('')
+    setModerationMessage('')
+    if (!supabase || !authUser) {
+      const message = 'Não foi possível despausar o anúncio: conexão com o Supabase ou sessão indisponível.'
+      setModerationError(message)
+      return false
+    }
+
+    setStatusSavingId(listing.id)
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .update({ status: 'aprovado' })
+        .eq('id', listing.id)
+        .eq('status', 'pausado')
+        .select('*')
+        .single()
+      if (error) throw error
+      if (data.status !== 'aprovado') {
+        throw new Error(`O banco manteve o status “${data.status || 'vazio'}” em vez de “aprovado”.`)
+      }
+
+      const { data: verifiedData, error: verificationError } = await supabase
+        .from('listings')
+        .select('*')
+        .eq('id', listing.id)
+        .single()
+      if (verificationError) throw verificationError
+      if (verifiedData.status !== 'aprovado') {
+        throw new Error(`A atualização foi aceita, mas o banco retornou “${verifiedData.status || 'vazio'}” ao confirmar.`)
+      }
+
+      const updatedListing = {
+        ...verifiedData,
+        coordinates: [verifiedData.latitude, verifiedData.longitude],
+        location: `${verifiedData.neighborhood}, ${verifiedData.city || 'Ipuã-SP'}`,
+        area: formatArea(verifiedData.area),
+        parking_spaces: Number(verifiedData.parking_spaces ?? verifiedData.garages) || 0,
+        owner: verifiedData.user_id === authUser.id,
+      }
+      setUserListings((current) => current.map((item) => item.id === listing.id ? updatedListing : item))
+      setPublishedListings((current) => current.map((item) => item.id === listing.id ? updatedListing : item))
+      setAdminReviewListings((current) => current.filter((item) => item.id !== listing.id))
+      setFeaturedListings((current) => {
+        const remaining = current.filter((item) => item.id !== listing.id)
+        return isApprovedListing(updatedListing) && updatedListing.destaque_home === true
+          ? [...remaining, updatedListing]
+          : remaining
+      })
+      setListingValidityNow(Date.now())
       setModerationMessage(`“${listing.title}” foi despausado. A validade atual foi mantida.`)
       return true
+    } catch (error) {
+      console.error('Falha ao despausar anúncio:', error)
+      const message = `Não foi possível despausar “${listing.title}”. ${error.message}`
+      setModerationError(message)
+      setModerationMessage(message)
+      return false
+    } finally {
+      setStatusSavingId(null)
     }
-    return false
   }
 
   const reactivateListing = async (listing, renewalRequested = false) => {
