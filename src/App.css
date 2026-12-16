@@ -13975,6 +13975,7 @@ dl.my-area-profile-grid > div {
 .admin-featured-schedule button {
   grid-column: 1 / -1;
   justify-content: center;
+  border-radius: 9px;
 }
 
 .admin-featured-schedule.queued {
