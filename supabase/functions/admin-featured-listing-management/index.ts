@@ -329,7 +329,10 @@ Deno.serve(async (request) => {
     })
     if (mutationError) {
       console.error('Falha ao aplicar operação administrativa de destaque:', mutationError.message)
-      return send({ error: mutationError.message || 'Não foi possível atualizar o destaque.' }, 409)
+      const errorMessage = mutationError.message?.includes('listings_featured_order_check')
+        ? 'Não foi possível trocar a posição do destaque. Atualize a lista e tente novamente.'
+        : mutationError.message || 'Não foi possível atualizar o destaque.'
+      return send({ error: errorMessage }, 409)
     }
     return send({ status: 'updated', listing: listingData })
   } catch (error) {
