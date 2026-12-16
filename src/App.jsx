@@ -2973,6 +2973,14 @@ function App() {
     return false
   }
 
+  const unpauseListing = async (listing) => {
+    if (await changeListingStatus(listing, 'aprovado')) {
+      setModerationMessage(`“${listing.title}” foi despausado. A validade atual foi mantida.`)
+      return true
+    }
+    return false
+  }
+
   const reactivateListing = async (listing, renewalRequested = false) => {
     if (listing.individual_validity_started_at || renewalRequested) {
       if (!supabase || !authUser) {
@@ -5795,6 +5803,7 @@ function App() {
                     onPause={pauseListing}
                     onReactivate={reactivateListing}
                     onRequestReactivate={openIndividualListingRenewalConfirmation}
+                    onUnpause={unpauseListing}
                     onReleaseWithoutCharge={releaseAdminListingWithoutCharge}
                     onReconcilePayment={reconcileAdminListingPayment}
                     reconcilingPaymentId={adminPaymentReconcilingId}

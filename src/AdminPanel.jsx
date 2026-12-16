@@ -1,4 +1,5 @@
 import { Component, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowDown,
   ArrowUp,
@@ -153,6 +154,7 @@ function AdminListingCard({
   onApprove,
   onReject,
   onRequestReactivate,
+  onUnpause,
   onReleaseWithoutCharge,
   onReconcilePayment,
   onToggleFeatured,
@@ -164,6 +166,7 @@ function AdminListingCard({
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
   const [paymentId, setPaymentId] = useState('')
+  const [unpauseConfirmationOpen, setUnpauseConfirmationOpen] = useState(false)
   const purpose = getListingPurpose(listing)
   const propertyType = getListingPropertyType(listing)
   const listingStatus = statusKey(listing, validityNow)
@@ -239,7 +242,8 @@ function AdminListingCard({
             </details>
           </>
         )}
-        {listingStatus === 'expired' && <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onRequestReactivate(listing)}><Play size={16} aria-hidden="true" />Reativar anúncio</button>}
+        {listingStatus === 'paused' && <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => setUnpauseConfirmationOpen(true)}><Play size={16} aria-hidden="true" />Despausar anúncio</button>}
+        {listingStatus === 'expired' && <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => onRequestReactivate(listing)}><Play size={16} aria-hidden="true" />Renovar por mais 30 dias</button>}
         {canModerate && !paymentUnconfirmed && !rejecting && (
           <>
             <button type="button" className="approve-listing-button" disabled={saving} onClick={() => onApprove(listing)}><Check size={16} aria-hidden="true" />Aprovar</button>
@@ -255,16 +259,76 @@ function AdminListingCard({
           </div>
         )}
       </div>
+      {unpauseConfirmationOpen && (
+        <UnpauseListingDialog
+          listing={listing}
+          saving={statusSaving}
+          errorMessage={moderationError}
+          onClose={() => setUnpauseConfirmationOpen(false)}
+          onConfirm={onUnpause}
+        />
+      )}
     </article>
   )
 }
 
-function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, onToggleFeatured, onPause, onReactivate, onRequestReactivate, onReleaseWithoutCharge, onComplete, onDelete, moderationError, statusSaving, validityNow, saving }) {
+function UnpauseListingDialog({ listing, saving = false, errorMessage, onClose, onConfirm, onSuccess }) {
+  const [confirming, setConfirming] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const [error, setError] = useState('')
+  const titleId = `admin-unpause-title-${listing.id}`
+
+  const confirmUnpause = async () => {
+    if (confirming || saving) return
+    setConfirming(true)
+    setAttempted(true)
+    setError('')
+    try {
+      if (await onConfirm(listing)) {
+        onClose()
+        onSuccess?.()
+      } else {
+        setError('Não foi possível despausar o anúncio. Confira a mensagem da Administração e tente novamente.')
+      }
+    } catch (confirmError) {
+      setError(`Não foi possível despausar o anúncio. ${confirmError.message}`)
+    } finally {
+      setConfirming(false)
+    }
+  }
+
+  return createPortal(
+    <div
+      className="admin-unpause-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !confirming && !saving) onClose()
+      }}
+    >
+      <section className="admin-unpause-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>Despausar anúncio?</h2>
+        <strong>{listing.title}</strong>
+        <p>O anúncio sairá do estado pausado e poderá voltar a ser exibido conforme o status e a validade atuais. Esta ação não renova a validade nem adiciona 30 dias.</p>
+        {attempted && (errorMessage || error) && <p className="my-area-feedback error" role="alert">{errorMessage || error}</p>}
+        <div className="admin-unpause-actions">
+          <button type="button" disabled={confirming || saving} onClick={onClose}>Cancelar</button>
+          <button type="button" className="confirm" disabled={confirming || saving} onClick={confirmUnpause}>
+            {confirming || saving ? 'Despausando…' : 'Despausar anúncio'}
+          </button>
+        </div>
+      </section>
+    </div>,
+    document.body,
+  )
+}
+
+function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, onToggleFeatured, onPause, onReactivate, onRequestReactivate, onUnpause, onReleaseWithoutCharge, onComplete, onDelete, moderationError, statusSaving, validityNow, saving }) {
   const [reason, setReason] = useState('')
   const [rejecting, setRejecting] = useState(false)
   const [statusAction, setStatusAction] = useState(null)
   const [statusActionBusy, setStatusActionBusy] = useState(false)
   const [statusActionError, setStatusActionError] = useState('')
+  const [unpauseConfirmationOpen, setUnpauseConfirmationOpen] = useState(false)
   const purpose = getListingPurpose(listing)
   const listingStatus = statusKey(listing, validityNow)
   const canModerate = listingStatus === 'pending'
@@ -318,15 +382,14 @@ function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, 
           <button type="button" onClick={() => onEdit(listing)}><Pencil size={16} />Editar anúncio</button>
           <button type="button" className={listing.destaque_home ? 'is-featured' : ''} disabled={saving} onClick={() => onToggleFeatured(listing)}><Star size={16} />{listing.destaque_home ? 'Remover destaque' : 'Destacar'}</button>
           {owner?.userType === 'pessoa_fisica' && paymentUnconfirmed && <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={async () => { if (await onReleaseWithoutCharge(listing)) onClose() }}><Check size={16} />Liberar sem cobrança</button>}
-          {['paused', 'expired'].includes(listingStatus)
-            ? <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => {
-              if (owner?.userType === 'pessoa_fisica' || listing.individual_validity_started_at) {
+          {listingStatus === 'paused'
+            ? <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => setUnpauseConfirmationOpen(true)}><Play size={16} />Despausar anúncio</button>
+            : listingStatus === 'expired'
+              ? <button type="button" className="approve-listing-button" disabled={saving || statusSaving} onClick={() => {
                 onRequestReactivate(listing)
                 onClose()
-              }
-              else setStatusAction('reactivate')
-            }}><Play size={16} />Reativar anúncio</button>
-            : listingStatus === 'approved' && <button type="button" disabled={saving || statusSaving} onClick={() => setStatusAction('pause')}><Pause size={16} />Pausar anúncio</button>}
+              }}><Play size={16} />Renovar por mais 30 dias</button>
+              : listingStatus === 'approved' && <button type="button" disabled={saving || statusSaving} onClick={() => setStatusAction('pause')}><Pause size={16} />Pausar anúncio</button>}
           {statusAction && (
             <div className="admin-status-confirmation" role="group" aria-label="Confirmar alteração de status">
               <p>{statusAction === 'pause'
@@ -350,6 +413,16 @@ function ListingPreview({ listing, owner, onClose, onApprove, onReject, onEdit, 
             </div>
           )}
         </footer>
+        {unpauseConfirmationOpen && (
+          <UnpauseListingDialog
+            listing={listing}
+            saving={statusSaving}
+            errorMessage={moderationError}
+            onClose={() => setUnpauseConfirmationOpen(false)}
+            onConfirm={onUnpause}
+            onSuccess={onClose}
+          />
+        )}
       </section>
     </div>
   )
@@ -382,6 +455,7 @@ export default function AdminPanel({
   onPause,
   onReactivate,
   onRequestReactivate,
+  onUnpause,
   onReleaseWithoutCharge,
   onReconcilePayment,
   reconcilingPaymentId,
@@ -486,6 +560,8 @@ export default function AdminPanel({
           onApprove={onApprove}
           onReject={onReject}
           onRequestReactivate={onRequestReactivate}
+          onUnpause={onUnpause}
+          moderationError={moderationError}
           onReleaseWithoutCharge={onReleaseWithoutCharge}
           onReconcilePayment={onReconcilePayment}
           reconcilingPaymentId={reconcilingPaymentId}
@@ -871,7 +947,7 @@ export default function AdminPanel({
         </section>
       )}
 
-      {previewListing && <ListingPreview listing={previewListing} owner={ownersById.get(previewListing.user_id)} onClose={() => setPreviewListing(null)} onApprove={onApprove} onReject={onReject} onPause={onPause} onReactivate={onReactivate} onRequestReactivate={onRequestReactivate} onReleaseWithoutCharge={onReleaseWithoutCharge} onComplete={onComplete} onDelete={onDelete} onEdit={(listing) => { setPreviewListing(null); onEdit(listing) }} onToggleFeatured={onToggleFeatured} moderationError={moderationError} statusSaving={statusSavingId === previewListing.id} validityNow={validityNow} saving={featuredSavingId === previewListing.id} />}
+      {previewListing && <ListingPreview listing={previewListing} owner={ownersById.get(previewListing.user_id)} onClose={() => setPreviewListing(null)} onApprove={onApprove} onReject={onReject} onPause={onPause} onReactivate={onReactivate} onRequestReactivate={onRequestReactivate} onUnpause={onUnpause} onReleaseWithoutCharge={onReleaseWithoutCharge} onComplete={onComplete} onDelete={onDelete} onEdit={(listing) => { setPreviewListing(null); onEdit(listing) }} onToggleFeatured={onToggleFeatured} moderationError={moderationError} statusSaving={statusSavingId === previewListing.id} validityNow={validityNow} saving={featuredSavingId === previewListing.id} />}
       {previewUser && (
         <div className="admin-preview-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setPreviewUser(null)}>
           <section className="admin-user-preview" role="dialog" aria-modal="true" aria-labelledby="admin-user-preview-title">
