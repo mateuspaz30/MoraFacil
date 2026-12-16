@@ -209,6 +209,7 @@ function AdminListingCard({
   onReject,
   onRequestReactivate,
   onUnpause,
+  moderationError,
   onReleaseWithoutCharge,
   onReconcilePayment,
   onToggleFeatured,
