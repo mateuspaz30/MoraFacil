@@ -5244,11 +5244,14 @@ function App() {
     <div className="real-estate-shell">
       <header className="top-header hero-header">
         <div className="desktop-nav-brand">
-          <img src={logoIcon} alt="" />
+          <img src={logoIcon} alt="" className="brand-icon" />
           <span>Ponto<b>Giro</b></span>
         </div>
         <div className="brand-group">
-          <img src={logo} alt="PontoGiro" className="brand-wordmark" />
+          <div className="brand-group-logo">
+            <img src={logoIcon} alt="" className="brand-icon" />
+            <span className="brand-name">Ponto<b>Giro</b></span>
+          </div>
           <div className="brand-copy">
             <strong>Encontre seu próximo lar.</strong>
             <small>Imóveis do seu jeito, perto de você.</small>
@@ -6682,7 +6685,8 @@ function App() {
           <aside className="mobile-menu" aria-label="Menu principal">
             <button type="button" className="mobile-menu-close" onClick={() => setMobileMenuOpen(false)}>×</button>
             <div className="mobile-menu-brand">
-              <img src={logo} alt="PontoGiro" />
+              <img src={logoIcon} alt="" className="brand-icon" />
+              <span className="brand-name">Ponto<b>Giro</b></span>
             </div>
             <div className="mobile-menu-header-divider" />
             <div className="mobile-menu-greeting">

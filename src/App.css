@@ -55,10 +55,29 @@
   text-align: left;
 }
 
-.brand-wordmark {
+.brand-icon {
   display: block;
-  width: min(330px, 72vw);
-  height: auto;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+}
+
+.brand-group-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-size: clamp(1.4rem, 7.9vw, 1.9rem);
+  font-weight: 800;
+}
+
+.brand-name b {
+  color: #8bea45;
 }
 
 .announce-btn,
@@ -2535,14 +2554,9 @@
   font-size: 1.4rem;
 }
 
-.mobile-menu-brand img {
-  width: min(230px, 75vw);
-  height: auto;
-  border-radius: 0;
-}
-
-.mobile-menu-brand span {
-  color: #8bea45;
+.mobile-menu-brand .brand-name {
+  color: #fff;
+  font-weight: 800;
 }
 
 .mobile-menu-header-divider {
