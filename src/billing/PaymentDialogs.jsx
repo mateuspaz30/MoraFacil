@@ -213,7 +213,7 @@ function MercadoPagoCreditCardForm({ publicKey, amountCents, idPrefix, cardholde
         </div>
       </div>
       <input id={fieldId('cardholder-email')} name="cardholderEmail" data-checkout="cardholderEmail" type="hidden" defaultValue={email} />
-      {showSecurityNote && <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo Mora Fácil.</p>}
+      {showSecurityNote && <p className="listing-card-security-note"><Shield size={15} aria-hidden="true" /> Os dados do cartão são tokenizados pelo Mercado Pago e não são armazenados pelo PontoGiro.</p>}
       <button className="listing-card-submit" type="submit" disabled={!ready || busy || retryPending}>
         {busy ? 'Processando pagamento…' : retryPending ? 'Confira a tentativa abaixo' : 'Pagar'}
       </button>
@@ -639,11 +639,11 @@ export function IndividualListingPaymentDialog({
             <div className="listing-payment-methods">
               <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={() => requestPixPayment()}>
                 <QrCode size={22} aria-hidden="true" />
-                <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do Mora Fácil</small></span>
+                <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do PontoGiro</small></span>
               </button>
               <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={requestCardConfiguration}>
                 <CreditCard size={22} aria-hidden="true" />
-                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Preparando cartão…' : 'Pagar com cartão'}</strong><small>Formulário seguro no Mora Fácil</small></span>
+                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Preparando cartão…' : 'Pagar com cartão'}</strong><small>Formulário seguro no PontoGiro</small></span>
               </button>
             </div>
             <p className="listing-payment-integration-note">
@@ -1003,7 +1003,7 @@ export function ProfessionalSubscriptionPaymentDialog({
                 ? pixExpired
                   ? 'Este código Pix expirou. A cobrança será encerrada e você pode iniciar um novo checkout.'
                   : 'Pague o Pix abaixo. A confirmação será consultada automaticamente.'
-                : 'Escolha uma forma de pagamento. Os dados do cartão são processados pelo Mercado Pago e não são armazenados pelo Mora Fácil.'}</p>
+                : 'Escolha uma forma de pagamento. Os dados do cartão são processados pelo Mercado Pago e não são armazenados pelo PontoGiro.'}</p>
         </div>
 
         <div className={`listing-payment-amount professional-subscription-amount${cardConfig ? ' is-card-checkout' : ''}`}>
@@ -1104,11 +1104,11 @@ export function ProfessionalSubscriptionPaymentDialog({
             <div className="listing-payment-methods">
               <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={() => startPixPayment()}>
                 <QrCode size={22} aria-hidden="true" />
-                <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do Mora Fácil</small></span>
+                <span><strong>{paymentStartingMethod === 'pix' ? 'Gerando QR Code…' : 'Pagar com Pix'}</strong><small>QR Code dentro do PontoGiro</small></span>
               </button>
               <button type="button" disabled={Boolean(paymentStartingMethod)} onClick={requestCardConfiguration}>
                 <CreditCard size={22} aria-hidden="true" />
-                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Preparando cartão…' : 'Pagar com cartão'}</strong><small>Formulário seguro no Mora Fácil</small></span>
+                <span><strong>{paymentStartingMethod === 'credit_card' ? 'Preparando cartão…' : 'Pagar com cartão'}</strong><small>Formulário seguro no PontoGiro</small></span>
               </button>
             </div>
             <p className="listing-payment-integration-note">

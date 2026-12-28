@@ -51,30 +51,14 @@
   align-items: flex-start;
   gap: 4px;
   margin: 0;
-  padding-left: 100px;
+  padding-left: 0;
   text-align: left;
 }
 
-.brand-mark {
-  position: absolute;
-  top: 27px;
-  left: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  overflow: hidden;
-  border-radius: 16px;
-  border: 0;
-  background: #000;
-  box-shadow: none;
-}
-
-.brand-mark-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.brand-wordmark {
+  display: block;
+  width: min(330px, 72vw);
+  height: auto;
 }
 
 .announce-btn,
@@ -106,16 +90,6 @@
   color: #07844d;
 }
 
-.brand-mark i {
-  position: absolute;
-  top: 10px;
-  right: 9px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #fff;
-}
-
 .top-header h1 {
   margin: 0;
   color: #fff;
@@ -126,10 +100,6 @@
 .brand-copy strong {
   color: #fff;
   font-size: 1.05rem;
-}
-
-.brand-highlight {
-  color: #8bea45;
 }
 
 .top-header small {
@@ -2340,14 +2310,7 @@
   }
 
   .brand-group {
-    padding-left: 94px;
-  }
-
-  .brand-mark {
-    top: 50px;
-    left: 18px;
-    width: 72px;
-    height: 72px;
+    padding-left: 0;
   }
 
   .top-header h1 {
@@ -2573,9 +2536,9 @@
 }
 
 .mobile-menu-brand img {
-  width: 58px;
-  height: 58px;
-  border-radius: 14px;
+  width: min(230px, 75vw);
+  height: auto;
+  border-radius: 0;
 }
 
 .mobile-menu-brand span {
@@ -2828,7 +2791,9 @@
     width: 48px;
     height: 48px;
     border-radius: 10px;
-    object-fit: cover;
+    background: #fff;
+    padding: 4px;
+    object-fit: contain;
   }
 
   .desktop-nav-brand b {
@@ -3111,37 +3076,8 @@
 
   .brand-group {
     display: flex;
-    align-items: center;
-    padding-left: 48px;
-  }
-
-  .brand-mark {
-    top: 8px;
-    left: 14px;
-    width: 38px;
-    height: 38px;
-    overflow: visible;
-    border-radius: 10px;
-    background: transparent;
-  }
-
-  .brand-mark-img {
-    width: 100%;
-    height: 100%;
-    border-radius: 10px;
-    object-fit: cover;
-  }
-
-  .brand-copy h1 {
-    display: flex;
-    align-items: center;
-    margin: 12px 0 0;
-    font-size: 1.15rem;
-    line-height: 1;
-  }
-
-  .brand-copy h1 .brand-highlight {
-    margin-left: 0.3ch;
+    align-items: flex-start;
+    padding-left: 0;
   }
 
   .brand-copy strong,
@@ -5412,24 +5348,20 @@
 }
 
 .my-area-brand img {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  object-fit: cover;
+  width: 152px;
+  height: auto;
+  border-radius: 0;
+  object-fit: contain;
 }
 
 .my-area-layout.standard-account .my-area-brand img {
-  width: 38px;
-  height: 38px;
-  margin-left: 6px;
+  width: 140px;
+  height: auto;
+  margin-left: 0;
 }
 
 .my-area-layout.standard-account .my-area-brand {
   gap: 8px;
-}
-
-.my-area-brand span {
-  color: #8bea45;
 }
 
 .my-area-user {
@@ -7574,9 +7506,9 @@ dl.my-area-profile-grid > div {
 }
 
 .my-area-guest > img {
-  width: 70px;
-  height: 70px;
-  border-radius: 16px;
+  width: min(230px, 70vw);
+  height: auto;
+  border-radius: 0;
 }
 
 .my-area-guest h1,
@@ -7608,8 +7540,8 @@ dl.my-area-profile-grid > div {
 }
 
 .my-area-layout.company-account .my-area-brand img {
-  width: 40px;
-  height: 40px;
+  width: 145px;
+  height: auto;
 }
 
 .my-area-layout.company-account .my-area-user {
@@ -8855,13 +8787,9 @@ dl.my-area-profile-grid > div {
 }
 
 .company-public-brand img {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-}
-
-.company-public-brand span {
-  color: #078c35;
+  width: 150px;
+  height: auto;
+  border-radius: 0;
 }
 
 .company-public-portal-link {
@@ -11060,13 +10988,13 @@ dl.my-area-profile-grid > div {
   }
 
   .my-area-brand img {
-    width: 34px;
-    height: 34px;
+    width: 138px;
+    height: auto;
   }
 
   .my-area-layout.standard-account .my-area-brand img {
-    width: 34px;
-    height: 34px;
+    width: 128px;
+    height: auto;
   }
 
   .my-area-user {
@@ -14925,8 +14853,8 @@ dl.my-area-profile-grid > div {
 
   .my-area-brand img,
   .my-area-layout.standard-account .my-area-brand img {
-    width: 42px;
-    height: 42px;
+    width: 128px;
+    height: auto;
     margin-left: 0;
   }
 
@@ -15615,8 +15543,8 @@ dl.my-area-profile-grid > div {
   .company-image-crop-close,
   .company-image-crop-zoom button {
     flex-basis: 40px;
-    width: 40px;
-    height: 40px;
+    width: 145px;
+    height: auto;
   }
 
   .company-image-crop-actions {

@@ -1,8 +1,8 @@
-# Contexto do projeto Mora Fácil
+# Contexto do projeto PontoGiro
 
 ## Objetivo
 
-O Mora Fácil é um portal imobiliário voltado principalmente a Ipuã-SP. Ele permite que visitantes encontrem imóveis para venda ou aluguel, consultem anúncios em mapa e entrem em contato com anunciantes. Usuários podem cadastrar e acompanhar anúncios; administradores podem moderá-los e manter dados do portal.
+O PontoGiro é um portal imobiliário voltado principalmente a Ipuã-SP. Ele permite que visitantes encontrem imóveis para venda ou aluguel, consultem anúncios em mapa e entrem em contato com anunciantes. Usuários podem cadastrar e acompanhar anúncios; administradores podem moderá-los e manter dados do portal.
 
 ## Arquitetura atual
 

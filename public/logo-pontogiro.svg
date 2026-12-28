@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" width="420" height="96" role="img" aria-label="PontoGiro">
+  <svg x="0" y="0" width="96" height="96" viewBox="220 220 584 584">
+    <g transform="rotate(-5.3 512 545)" fill="none" stroke="#84CC16" stroke-width="13" stroke-linecap="round">
+      <path d="M783.96 544.04 A272 55 0 1 0 742.75 574.15"/>
+    </g>
+    <path d="M512 270
+      C410 270 328 352 328 454
+      C328 512 350 550 381 592
+      L512 772
+      L643 592
+      C674 550 696 512 696 454
+      C696 352 614 270 512 270 Z"
+      fill="#FFFFFF"/>
+    <path d="M240 545
+      C240 575.4 362 600 512 600
+      C605.8 600 693.1 590.2 742.75 574.15"
+      transform="rotate(-5.3 512 545)"
+      fill="none"
+      stroke="#84CC16"
+      stroke-width="13"
+      stroke-linecap="round"/>
+    <circle cx="512" cy="458" r="80" fill="#84CC16"/>
+    <path d="M776 532 L761 575 L721 533 Z" fill="#84CC16"/>
+  </svg>
+  <text x="112" y="61" font-family="Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="46" letter-spacing="-0.8">
+    <tspan fill="#FFFFFF" font-weight="600">Ponto</tspan><tspan fill="#84CC16" font-weight="700">Giro</tspan>
+  </text>
+</svg>

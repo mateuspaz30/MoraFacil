@@ -9,6 +9,7 @@ import WhatsAppIcon from './WhatsAppIcon.jsx'
 import listingNoPhotoImage from './assets/listing-no-photo.png'
 
 export const PORTAL_CITY = 'Ipuã-SP'
+const SITE_ORIGIN = 'https://pontogiro.com.br'
 
 const propertyTypeIcons = {
   casa: House,
@@ -84,7 +85,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="site-footer-container">
         <p className="site-footer-copyright">
-          © 2026 <strong>Mora <b>Fácil</b></strong>. Todos os direitos reservados.
+          © 2026 <strong>Ponto<b>Giro</b></strong>. Todos os direitos reservados.
         </p>
       </div>
     </footer>
@@ -371,8 +372,13 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
   const propertyType = getListingPropertyType(listing)
   const PropertyTypeIcon = propertyTypeIcons[propertyType.key] || House
   const propertyTypeLabel = propertyType.label
-  const title = `${listing.title} em ${getCityLabel(listing.city)} | Mora Fácil`
+  const title = `${listing.title} em ${getCityLabel(listing.city)} | PontoGiro`
   const url = window.location.href
+  const basePath = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
+  const appPath = window.location.pathname.startsWith(basePath)
+    ? `/${window.location.pathname.slice(basePath.length)}`
+    : window.location.pathname
+  const canonicalUrl = new URL(appPath, SITE_ORIGIN).href
   const bedrooms = Number(listing.bedrooms) || 0
   const bathrooms = Number(listing.bathrooms) || 0
   const parking = Number(listing.parking_spaces || listing.garages) || 0
@@ -382,9 +388,9 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
   const publishedDate = listing.created_at && !Number.isNaN(new Date(listing.created_at).getTime())
     ? new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(listing.created_at))
     : 'Data não informada'
-  const shareText = `Confira este imóvel no Mora Fácil:\n\n${listing.title}\n${url}`
-  const contactMessage = `Olá! Tenho interesse no imóvel "${listing.title}" que encontrei no Mora Fácil.\n\nLink: ${url}`
-  const emailShareUrl = `mailto:?subject=${encodeURIComponent('Confira este imóvel no Mora Fácil')}&body=${encodeURIComponent(`${listing.title}\n${url}`)}`
+  const shareText = `Confira este imóvel no PontoGiro:\n\n${listing.title}\n${url}`
+  const contactMessage = `Olá! Tenho interesse no imóvel "${listing.title}" que encontrei no PontoGiro.\n\nLink: ${url}`
+  const emailShareUrl = `mailto:?subject=${encodeURIComponent('Confira este imóvel no PontoGiro')}&body=${encodeURIComponent(`${listing.title}\n${url}`)}`
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`
   const facebookShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
   const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(listing.title)}`
@@ -530,17 +536,23 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
       meta.setAttribute('property', 'og:image')
       return meta
     })
+    const ogUrl = ensureMeta('meta[property="og:url"]', () => {
+      const meta = document.createElement('meta')
+      meta.setAttribute('property', 'og:url')
+      return meta
+    })
 
     document.title = title
     descriptionMeta.element.content = description
-    canonicalLink.element.href = url
+    canonicalLink.element.href = canonicalUrl
     ogTitle.element.content = title
     ogDescription.element.content = description
     ogImage.element.content = listing.image || galleryImages[0] || listingNoPhotoImage
+    ogUrl.element.content = canonicalUrl
 
     return () => {
       document.title = previousTitle
-      for (const meta of [descriptionMeta, canonicalLink, ogTitle, ogDescription, ogImage]) {
+      for (const meta of [descriptionMeta, canonicalLink, ogTitle, ogDescription, ogImage, ogUrl]) {
         if (meta.existed) {
           if ('content' in meta.element) meta.element.content = meta.previous
           else meta.element.href = meta.previous
@@ -549,7 +561,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
         }
       }
     }
-  }, [description, galleryImages, listing.image, title, url])
+  }, [canonicalUrl, description, galleryImages, listing.image, title])
 
   const structuredData = {
     '@context': 'https://schema.org',
@@ -557,7 +569,7 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
     name: listing.title,
     description,
     image: galleryImages,
-    url,
+    url: canonicalUrl,
     address: {
       '@type': 'PostalAddress',
       streetAddress: fullAddress,

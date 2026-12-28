@@ -21,9 +21,12 @@ import ProfessionalSubscriptionPanel from './ProfessionalSubscriptionPanel.jsx'
 import StandardListingGallery from './StandardListingGallery.jsx'
 import useSwipeNavigation from './useSwipeNavigation.js'
 import WhatsAppIcon from './WhatsAppIcon.jsx'
-import logo from './assets/logo.png'
 import heroIllustration from './assets/hero-house.png'
 import { FavoriteButton, getListingDetailUrl, getListingLocation, getListingSlug, getListingSlugFromPath, isPortalCityListing, ListingDetailPage, ListingShowcase, SiteFooter } from './ListingShowcase.jsx'
+
+const logo = `${import.meta.env.BASE_URL}logo-pontogiro.svg`
+const logoDark = `${import.meta.env.BASE_URL}logo-pontogiro-dark.svg`
+const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg`
 
 const sampleListings = [
   {
@@ -4673,8 +4676,7 @@ function App() {
       <div className="company-public-page professional-directory-page">
         <header className="company-public-header">
           <button type="button" className="company-public-brand" onClick={() => navigateToPath(getAppBasePath())}>
-            <img src={logo} alt="" />
-            <strong>Mora <span>Fácil</span></strong>
+            <img src={logoDark} alt="PontoGiro" />
           </button>
           <button type="button" className="professional-directory-back portal-back-button" onClick={() => navigateToPath(getAppBasePath())}>
             <ArrowLeft size={18} aria-hidden="true" /> Voltar
@@ -4682,7 +4684,7 @@ function App() {
         </header>
         <main className="professional-directory-main">
           <header className="professional-directory-heading">
-            <span>PROFISSIONAIS DO MORA FÁCIL</span>
+            <span>PROFISSIONAIS DO PONTOGIRO</span>
             <h1>Encontre seu parceiro imobiliário</h1>
             <p>Conheça imobiliárias e corretores e explore seus imóveis.</p>
           </header>
@@ -4791,7 +4793,7 @@ function App() {
         <footer className="site-footer professional-directory-footer">
           <div className="site-footer-container">
             <p className="site-footer-copyright">
-              © 2026 <strong>Mora <b>Fácil</b></strong>. Todos os direitos reservados.
+              © 2026 <strong>Ponto<b>Giro</b></strong>. Todos os direitos reservados.
             </p>
           </div>
         </footer>
@@ -4938,8 +4940,7 @@ function App() {
       <div className="company-public-page">
         <header className="company-public-header">
           <button type="button" className="company-public-brand" onClick={() => navigateToPath(getAppBasePath())}>
-            <img src={logo} alt="" />
-            <strong>Mora <span>Fácil</span></strong>
+            <img src={logoDark} alt="PontoGiro" />
           </button>
           <button
             type="button"
@@ -5233,7 +5234,7 @@ function App() {
           )}
         </main>
         <footer className="company-public-signature">
-          Anúncios verificados na plataforma <a href={getAppBasePath()}>Mora Fácil</a> • © 2026
+          Anúncios verificados na plataforma <a href={getAppBasePath()}>PontoGiro</a> • © 2026
         </footer>
       </div>
     )
@@ -5243,15 +5244,12 @@ function App() {
     <div className="real-estate-shell">
       <header className="top-header hero-header">
         <div className="desktop-nav-brand">
-          <img src={logo} alt="" />
-          <span>Mora <b>Fácil</b></span>
+          <img src={logoIcon} alt="" />
+          <span>Ponto<b>Giro</b></span>
         </div>
         <div className="brand-group">
-          <div className="brand-mark" aria-hidden="true">
-            <img src={logo} alt="" className="brand-mark-img" />
-          </div>
+          <img src={logo} alt="PontoGiro" className="brand-wordmark" />
           <div className="brand-copy">
-            <h1>Mora <span className="brand-highlight">Fácil</span></h1>
             <strong>Encontre seu próximo lar.</strong>
             <small>Imóveis do seu jeito, perto de você.</small>
           </div>
@@ -5281,8 +5279,7 @@ function App() {
             <div className={`my-area-layout${isStandardAccount ? ' standard-account' : ''}${isCompanyAccount ? ' company-account' : ''}`}>
               <aside className="my-area-sidebar" aria-label="Navegação da Minha Área">
                 <button type="button" className="my-area-brand" onClick={() => navigateToPath(getAppBasePath())}>
-                  <img src={logo} alt="" />
-                  <strong>Mora <span>Fácil</span></strong>
+                  <img src={logo} alt="PontoGiro" />
                 </button>
                 <div className="my-area-user">
                   <span className="my-area-avatar">{userFirstName.charAt(0)}</span>
@@ -6667,7 +6664,7 @@ function App() {
             </>
             ) : (
               <div className="my-area-guest">
-                <img src={logo} alt="" />
+                <img src={logoDark} alt="PontoGiro" />
                 <h1>Entre para acessar sua área</h1>
                 <p>Faça login ou crie sua conta para gerenciar seus imóveis e dados cadastrais.</p>
                 <button type="button" className="submit-form-btn" onClick={() => { setAuthMode('login'); setAuthMessage(''); setAuthOpen(true) }}>Entrar na conta</button>
@@ -6685,8 +6682,7 @@ function App() {
           <aside className="mobile-menu" aria-label="Menu principal">
             <button type="button" className="mobile-menu-close" onClick={() => setMobileMenuOpen(false)}>×</button>
             <div className="mobile-menu-brand">
-              <img src={logo} alt="" />
-              <strong>Mora <span>Fácil</span></strong>
+              <img src={logo} alt="PontoGiro" />
             </div>
             <div className="mobile-menu-header-divider" />
             <div className="mobile-menu-greeting">
@@ -6743,7 +6739,7 @@ function App() {
             <div className="mobile-menu-social">
               <div className="mobile-menu-social-divider" />
               <div className="mobile-menu-social-heading">
-                <strong>Siga o Mora Fácil</strong>
+                <strong>Siga o PontoGiro</strong>
                 <span>Fique por dentro das novidades!</span>
               </div>
               <div className="mobile-menu-social-actions">
@@ -6756,7 +6752,7 @@ function App() {
                   <span>Facebook</span>
                 </button>
               </div>
-              <div className="mobile-menu-social-footer">Mora Fácil • Conectando pessoas a novos lares.</div>
+              <div className="mobile-menu-social-footer">PontoGiro • Conectando pessoas a novos lares.</div>
             </div>
           </aside>
         </div>

@@ -1,0 +1,18 @@
+{
+  "name": "PontoGiro",
+  "short_name": "PontoGiro",
+  "description": "Encontre imóveis para comprar ou alugar.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f7fb",
+  "theme_color": "#073353",
+  "icons": [
+    {
+      "src": "./favicon-pontogiro.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
