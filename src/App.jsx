@@ -24,7 +24,7 @@ import WhatsAppIcon from './WhatsAppIcon.jsx'
 import heroIllustration from './assets/hero-house.png'
 import { FavoriteButton, getListingDetailUrl, getListingLocation, getListingSlug, getListingSlugFromPath, isPortalCityListing, ListingDetailPage, ListingShowcase, SiteFooter } from './ListingShowcase.jsx'
 
-const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg`
+const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg?v=dcb0aec`
 
 const sampleListings = [
   {

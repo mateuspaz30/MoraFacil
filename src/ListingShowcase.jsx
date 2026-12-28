@@ -10,7 +10,7 @@ import listingNoPhotoImage from './assets/listing-no-photo.png'
 
 export const PORTAL_CITY = 'Ipuã-SP'
 const SITE_ORIGIN = 'https://pontogiro.com.br'
-const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg`
+const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg?v=dcb0aec`
 
 const propertyTypeIcons = {
   casa: House,
