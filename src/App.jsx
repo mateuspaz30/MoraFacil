@@ -24,8 +24,6 @@ import WhatsAppIcon from './WhatsAppIcon.jsx'
 import heroIllustration from './assets/hero-house.png'
 import { FavoriteButton, getListingDetailUrl, getListingLocation, getListingSlug, getListingSlugFromPath, isPortalCityListing, ListingDetailPage, ListingShowcase, SiteFooter } from './ListingShowcase.jsx'
 
-const logo = `${import.meta.env.BASE_URL}logo-pontogiro.svg`
-const logoDark = `${import.meta.env.BASE_URL}logo-pontogiro-dark.svg`
 const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg`
 
 const sampleListings = [
@@ -4676,7 +4674,8 @@ function App() {
       <div className="company-public-page professional-directory-page">
         <header className="company-public-header">
           <button type="button" className="company-public-brand" onClick={() => navigateToPath(getAppBasePath())}>
-            <img src={logoDark} alt="PontoGiro" />
+            <img src={logoIcon} alt="" className="brand-icon" />
+            <span className="brand-name">Ponto<b>Giro</b></span>
           </button>
           <button type="button" className="professional-directory-back portal-back-button" onClick={() => navigateToPath(getAppBasePath())}>
             <ArrowLeft size={18} aria-hidden="true" /> Voltar
@@ -4790,13 +4789,7 @@ function App() {
             </div>
           )}
         </main>
-        <footer className="site-footer professional-directory-footer">
-          <div className="site-footer-container">
-            <p className="site-footer-copyright">
-              © 2026 <strong>Ponto<b>Giro</b></strong>. Todos os direitos reservados.
-            </p>
-          </div>
-        </footer>
+        <SiteFooter className="professional-directory-footer" />
       </div>
     )
   }
@@ -4940,7 +4933,8 @@ function App() {
       <div className="company-public-page">
         <header className="company-public-header">
           <button type="button" className="company-public-brand" onClick={() => navigateToPath(getAppBasePath())}>
-            <img src={logoDark} alt="PontoGiro" />
+            <img src={logoIcon} alt="" className="brand-icon" />
+            <span className="brand-name">Ponto<b>Giro</b></span>
           </button>
           <button
             type="button"
@@ -5234,6 +5228,7 @@ function App() {
           )}
         </main>
         <footer className="company-public-signature">
+          <img src={logoIcon} alt="" className="brand-icon company-public-signature-icon" />
           Anúncios verificados na plataforma <a href={getAppBasePath()}>PontoGiro</a> • © 2026
         </footer>
       </div>
@@ -5282,7 +5277,8 @@ function App() {
             <div className={`my-area-layout${isStandardAccount ? ' standard-account' : ''}${isCompanyAccount ? ' company-account' : ''}`}>
               <aside className="my-area-sidebar" aria-label="Navegação da Minha Área">
                 <button type="button" className="my-area-brand" onClick={() => navigateToPath(getAppBasePath())}>
-                  <img src={logo} alt="PontoGiro" />
+                  <img src={logoIcon} alt="" className="brand-icon" />
+                  <span className="brand-name">Ponto<b>Giro</b></span>
                 </button>
                 <div className="my-area-user">
                   <span className="my-area-avatar">{userFirstName.charAt(0)}</span>
@@ -6667,7 +6663,10 @@ function App() {
             </>
             ) : (
               <div className="my-area-guest">
-                <img src={logoDark} alt="PontoGiro" />
+                <div className="my-area-guest-brand">
+                  <img src={logoIcon} alt="" className="brand-icon" />
+                  <span className="brand-name">Ponto<b>Giro</b></span>
+                </div>
                 <h1>Entre para acessar sua área</h1>
                 <p>Faça login ou crie sua conta para gerenciar seus imóveis e dados cadastrais.</p>
                 <button type="button" className="submit-form-btn" onClick={() => { setAuthMode('login'); setAuthMessage(''); setAuthOpen(true) }}>Entrar na conta</button>

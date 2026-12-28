@@ -10,6 +10,7 @@ import listingNoPhotoImage from './assets/listing-no-photo.png'
 
 export const PORTAL_CITY = 'Ipuã-SP'
 const SITE_ORIGIN = 'https://pontogiro.com.br'
+const logoIcon = `${import.meta.env.BASE_URL}favicon-pontogiro.svg`
 
 const propertyTypeIcons = {
   casa: House,
@@ -80,12 +81,17 @@ export const getListingLocation = (listing) => {
   return `${neighborhood || 'Ipuã'}, ${city}`
 }
 
-export function SiteFooter() {
+export function SiteFooter({ className = '' }) {
   return (
-    <footer className="site-footer">
+    <footer className={`site-footer${className ? ` ${className}` : ''}`}>
       <div className="site-footer-container">
         <p className="site-footer-copyright">
-          © 2026 <strong>Ponto<b>Giro</b></strong>. Todos os direitos reservados.
+          <span>© 2026</span>
+          <span className="site-footer-brand">
+            <img src={logoIcon} alt="" className="brand-icon" />
+            <strong>Ponto<b>Giro</b></strong>
+          </span>
+          <span>. Todos os direitos reservados.</span>
         </p>
       </div>
     </footer>
@@ -592,6 +598,10 @@ export function ListingDetailPage({ listing, origin, onLoadAdvertiser, onView, o
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className="listing-detail-header">
         <div className="listing-detail-header-actions">
+          <a className="listing-detail-brand" href={basePath}>
+            <img src={logoIcon} alt="" className="brand-icon" />
+            <span>Ponto<b>Giro</b></span>
+          </a>
           <a className="listing-back-link portal-back-button" href={origin ? originProfileUrl : `${import.meta.env.BASE_URL}#imoveis-disponiveis`}>
             <ArrowLeft size={18} aria-hidden="true" /> Voltar
           </a>

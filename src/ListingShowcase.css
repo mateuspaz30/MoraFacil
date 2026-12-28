@@ -485,14 +485,17 @@
   text-decoration: none;
 }
 
-.listing-detail-brand img {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  object-fit: cover;
+.listing-detail-brand .brand-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
 }
 
 .listing-detail-brand span {
+  color: #092e4c;
+}
+
+.listing-detail-brand span b {
   color: #61c92f;
 }
 
@@ -726,9 +729,10 @@
     padding: 10px 16px;
   }
 
-  .listing-detail-brand img {
-    width: 38px;
-    height: 38px;
+  .listing-detail-brand .brand-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
   }
 
   .listing-detail-brand {
@@ -1082,7 +1086,9 @@
 .site-footer-container { width: min(100%, 1180px); margin: 0 auto; padding: 0 22px; box-sizing: border-box; text-align: center; }
 .real-estate-shell > .site-footer { width: 100vw; margin: 30px calc(50% - 50vw) -28px; }
 .listing-detail-page + .site-footer { width: min(calc(100% - 56px), 1500px); margin: 48px auto 0; }
-.site-footer-copyright { margin: 0; color: inherit; font-size: 0.74rem; font-weight: 400; }
+.site-footer-copyright { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; margin: 0; color: inherit; font-size: 0.74rem; font-weight: 400; }
+.site-footer-brand { display: inline-flex; align-items: center; gap: 4px; }
+.site-footer .brand-icon { flex: 0 0 22px; width: 22px; height: 22px; }
 .site-footer-copyright strong { color: #102a43; font-weight: 700; }
 .site-footer-copyright b { color: #078c35; }
 

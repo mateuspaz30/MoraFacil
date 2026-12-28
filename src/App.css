@@ -5358,16 +5358,16 @@
   text-align: left;
 }
 
-.my-area-brand img {
-  width: 152px;
-  height: auto;
-  border-radius: 0;
-  object-fit: contain;
+.my-area-brand .brand-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
 }
 
-.my-area-layout.standard-account .my-area-brand img {
-  width: 140px;
-  height: auto;
+.my-area-layout.standard-account .my-area-brand .brand-icon {
+  flex-basis: 36px;
+  width: 36px;
+  height: 36px;
   margin-left: 0;
 }
 
@@ -7516,10 +7516,22 @@ dl.my-area-profile-grid > div {
   text-align: center;
 }
 
-.my-area-guest > img {
-  width: min(230px, 70vw);
-  height: auto;
-  border-radius: 0;
+.my-area-guest-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.my-area-guest-brand .brand-icon {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+}
+
+.my-area-guest-brand .brand-name {
+  color: #12345a;
+  font-size: 1.55rem;
+  font-weight: 800;
 }
 
 .my-area-guest h1,
@@ -7550,9 +7562,10 @@ dl.my-area-profile-grid > div {
   padding: 0 6px;
 }
 
-.my-area-layout.company-account .my-area-brand img {
-  width: 145px;
-  height: auto;
+.my-area-layout.company-account .my-area-brand .brand-icon {
+  flex-basis: 36px;
+  width: 36px;
+  height: 36px;
 }
 
 .my-area-layout.company-account .my-area-user {
@@ -8758,6 +8771,14 @@ dl.my-area-profile-grid > div {
   text-align: center;
 }
 
+.company-public-signature .company-public-signature-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
 .company-public-signature a {
   color: inherit;
   text-decoration: underline;
@@ -8797,10 +8818,14 @@ dl.my-area-profile-grid > div {
   font-size: 1.1rem;
 }
 
-.company-public-brand img {
-  width: 150px;
-  height: auto;
-  border-radius: 0;
+.company-public-brand .brand-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+}
+
+.company-public-brand .brand-name {
+  color: #183553;
 }
 
 .company-public-portal-link {
@@ -10998,14 +11023,16 @@ dl.my-area-profile-grid > div {
     font-size: 1rem;
   }
 
-  .my-area-brand img {
-    width: 138px;
-    height: auto;
+  .my-area-brand .brand-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
   }
 
-  .my-area-layout.standard-account .my-area-brand img {
-    width: 128px;
-    height: auto;
+  .my-area-layout.standard-account .my-area-brand .brand-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
   }
 
   .my-area-user {
@@ -14862,10 +14889,11 @@ dl.my-area-profile-grid > div {
     font-size: 1.08rem;
   }
 
-  .my-area-brand img,
-  .my-area-layout.standard-account .my-area-brand img {
-    width: 128px;
-    height: auto;
+  .my-area-brand .brand-icon,
+  .my-area-layout.standard-account .my-area-brand .brand-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
     margin-left: 0;
   }
 
